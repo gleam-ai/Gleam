@@ -29,12 +29,12 @@ func (a *Agent) buildResult(goal string, exec *Result, refl types.Reflection, ac
 	res.Summary = exec.ReplyText
 	switch {
 	case exec.ReplyIncomplete:
-		// A degraded reply is a draft, not a deliverable; the reflector's
+		// An unresolved reply is a draft, not a deliverable; the reflector's
 		// reason may claim success too, so neither reaches the summary.
-		res.Summary = fmt.Sprintf("任务未完成：最终答复所依赖的步骤未成功，答复草稿未予采信（原文可在执行详情查看）。执行了 %d 个步骤：成功 %d，失败 %d，跳过 %d。",
+		res.Summary = fmt.Sprintf("任务未完成：最终答复的证据依赖未成功或仍含未解析引用，答复草稿未予采信（原文可在执行详情查看）。执行了 %d 个步骤：成功 %d，失败 %d，跳过 %d。",
 			exec.Total, exec.Succeeded, exec.Failed, exec.Skipped)
 		if res.Error == "" {
-			res.Error = "最终答复依赖的步骤未成功，正文不完整，不能判定为完成。"
+			res.Error = "最终答复证据不完整或引用未解析，正文不完整，不能判定为完成。"
 		}
 	case res.Summary == "":
 		if exec.Succeeded == exec.Total && exec.Total > 0 {

@@ -2839,7 +2839,13 @@ function renderReconciliation(t, result) {
   [
     ['左侧合计', reconcileAmount(data.totals, 'left')],
     ['右侧合计', reconcileAmount(data.totals, 'right')],
-    ['差额（右 − 左）', reconcileAmount(data.totals, 'difference')],
+    [
+      '差额' +
+        (data.totals.difference_formula === 'right - left'
+          ? '（右 − 左）'
+          : ''),
+      reconcileAmount(data.totals, 'difference'),
+    ],
   ].forEach(([label, value]) => {
     const item = el('div');
     item.appendChild(el('span', null, label));

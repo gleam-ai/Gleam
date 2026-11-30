@@ -104,6 +104,24 @@ func TestPlanner_ValidPlan(t *testing.T) {
 	}
 }
 
+func TestPlanner_NormalizesDependenciesFromArgs(t *testing.T) {
+	p := &Planner{Reg: newTestRegistry()}
+	plan, err := p.validate([]byte(`{"steps":[
+		{"id":"s1","tool":"echo","args":{"in":"x"}},
+		{"id":"s2","tool":"reply","args":{"depends_on":["s1"],"text":"done"}}
+	]}`), "g")
+	if err != nil {
+		t.Fatal(err)
+	}
+	step := plan.Steps[1]
+	if len(step.DependsOn) != 1 || step.DependsOn[0] != "s1" {
+		t.Fatalf("depends_on = %v, want [s1]", step.DependsOn)
+	}
+	if _, ok := step.Args["depends_on"]; ok {
+		t.Fatal("depends_on must be removed from tool args")
+	}
+}
+
 func TestPlanner_AutoAssignIDs(t *testing.T) {
 	p := &Planner{
 		LLM: mockReturning(`{"steps":[
@@ -135,6 +153,7 @@ func TestPlanner_ValidationFailures(t *testing.T) {
 		{"自依赖", `{"steps":[{"id":"s1","tool":"echo","args":{"in":"a"},"depends_on":["s1"]}]}`, "自身"},
 		{"依赖不存在", `{"steps":[{"id":"s1","tool":"echo","args":{"in":"a"},"depends_on":["s9"]}]}`, "不存在"},
 		{"类型错误", `{"steps":[{"id":"s1","tool":"echo","args":{"in":123}}]}`, "字符串"},
+		{"错位依赖类型", `{"steps":[{"id":"s1","tool":"reply","args":{"text":"done","depends_on":"s1"}}]}`, "depends_on"},
 	}
 	for _, c := range cases {
 		p := &Planner{LLM: mockReturning(c.output), Reg: newTestRegistry()}

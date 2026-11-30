@@ -70,22 +70,13 @@ func argumentDependencies(v any) []string {
 	}
 	switch v := v.(type) {
 	case string:
-		if strings.HasPrefix(v, "$ref:") && len(v) > len("$ref:") {
-			add(v[len("$ref:"):])
-			return deps
-		}
 		for {
-			start := strings.Index(v, "{ref:")
-			if start < 0 {
+			_, end, ref, ok := NextReference(v)
+			if !ok {
 				break
 			}
-			end := strings.Index(v[start:], "}")
-			if end < 0 {
-				break
-			}
-			end += start
-			add(v[start+len("{ref:") : end])
-			v = v[end+1:]
+			add(ref)
+			v = v[end:]
 		}
 	case map[string]any:
 		keys := make([]string, 0, len(v))

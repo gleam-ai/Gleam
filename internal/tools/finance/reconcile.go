@@ -22,8 +22,9 @@ import (
 )
 
 const (
-	maxInputBytes = 64 << 20
-	previewLimit  = 200
+	maxInputBytes     = 64 << 20
+	previewLimit      = 200
+	differenceFormula = "right - left"
 )
 
 var amountPattern = regexp.MustCompile(`^[+-]?\d+(?:\.\d{1,2})?$`)
@@ -50,7 +51,7 @@ type reconcileTool struct {
 
 func (t *reconcileTool) Name() string { return "finance.reconcile_csv" }
 func (t *reconcileTool) Description() string {
-	return "本地对账两份 CSV：按 transaction_id 匹配，比较金额与日期，输出差异 CSV 和统计 JSON；不会修改源文件"
+	return "本地对账两份 CSV：按 transaction_id 匹配，比较金额与日期，输出差异 CSV 和统计 JSON；不会修改源文件；差额口径为右减左"
 }
 func (t *reconcileTool) Permission() types.Permission { return types.PermissionUserApproved }
 func (t *reconcileTool) Schema() map[string]any {
@@ -95,12 +96,13 @@ type Counts struct {
 }
 
 type Totals struct {
-	LeftCents        int64  `json:"left_cents"`
-	RightCents       int64  `json:"right_cents"`
-	DifferenceCents  int64  `json:"difference_cents"`
-	LeftAmount       string `json:"left_amount"`
-	RightAmount      string `json:"right_amount"`
-	DifferenceAmount string `json:"difference_amount"`
+	LeftCents         int64  `json:"left_cents"`
+	RightCents        int64  `json:"right_cents"`
+	DifferenceCents   int64  `json:"difference_cents"`
+	DifferenceFormula string `json:"difference_formula"`
+	LeftAmount        string `json:"left_amount"`
+	RightAmount       string `json:"right_amount"`
+	DifferenceAmount  string `json:"difference_amount"`
 }
 
 type Difference struct {
@@ -380,8 +382,8 @@ func compare(left, right *ledger) (*Result, []Difference, error) {
 		Inputs:        Inputs{Left: left.info, Right: right.info},
 		Totals: Totals{
 			LeftCents: left.total, RightCents: right.total,
-			DifferenceCents: difference,
-			LeftAmount:      formatAmount(left.total), RightAmount: formatAmount(right.total),
+			DifferenceCents: difference, DifferenceFormula: differenceFormula,
+			LeftAmount: formatAmount(left.total), RightAmount: formatAmount(right.total),
 			DifferenceAmount: formatAmount(difference),
 		},
 	}
