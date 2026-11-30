@@ -118,16 +118,43 @@ func TestSecurityAudit_DirectToolApprovalWiring(t *testing.T) {
 			}
 			audit := f.call("GET", "/api/security/audit", nil)
 			entries := audit["entries"].([]any)
-			if audit["count"] != float64(1) || len(entries) != 1 {
+			wantCount := 1
+			if tc.status == http.StatusOK {
+				wantCount = 2
+			}
+			if audit["count"] != float64(wantCount) || len(entries) != wantCount {
 				t.Fatalf("direct call missing from audit API: %v", audit)
 			}
-			entry := entries[0].(map[string]any)
-			if entry["tool"] != "file.write" || entry["action"] != tc.action || entry["risk"] != "medium" {
+			decisionIndex := -1
+			for i, raw := range entries {
+				if raw.(map[string]any)["action"] == tc.action {
+					decisionIndex = i
+					break
+				}
+			}
+			if decisionIndex < 0 {
+				t.Fatalf("missing %q decision: %v", tc.action, audit)
+			}
+			entry := entries[decisionIndex].(map[string]any)
+			if entry["tool"] != "file.write" || entry["risk"] != "medium" {
 				t.Errorf("unexpected audit decision: %v", entry)
 			}
+			if wantCount == 2 {
+				done := entries[1-decisionIndex].(map[string]any)
+				if done["action"] != "completed" || done["result"] != "success" || done["request_id"] != entry["request_id"] {
+					t.Errorf("missing correlated completion: %v", audit)
+				}
+			}
 			persisted, err := safety.LoadAuditLog(logPath, 0)
-			if err != nil || len(persisted) != 1 || persisted[0].Action != tc.action {
+			if err != nil || len(persisted) != wantCount {
 				t.Fatalf("persisted audit differs: %+v, %v", persisted, err)
+			}
+			if wantCount == 2 {
+				if persisted[0].Action != "completed" || persisted[0].Result != "success" || persisted[1].Action != tc.action || persisted[0].RequestID != persisted[1].RequestID {
+					t.Fatalf("persisted completion differs: %+v", persisted)
+				}
+			} else if persisted[0].Action != tc.action {
+				t.Fatalf("persisted audit differs: %+v", persisted)
 			}
 			encoded, err := json.Marshal(audit)
 			if err != nil {

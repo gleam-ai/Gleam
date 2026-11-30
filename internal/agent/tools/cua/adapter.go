@@ -91,6 +91,35 @@ func (cu *ComputerUse) Description() string {
 
 func (cu *ComputerUse) Permission() types.Permission { return types.PermissionUserApproved }
 
+func (cu *ComputerUse) Health() map[string]any {
+	health := map[string]any{"available": false, "mode": cu.mode, "mock": cu.mode == "mock"}
+	switch cu.mode {
+	case "powershell":
+		if runtime.GOOS == "windows" {
+			health["available"] = true
+		} else {
+			health["reason"] = "PowerShell backend is only available on Windows"
+		}
+	case "direct":
+		if cu.run != nil {
+			health["available"] = true
+		} else if _, err := exec.LookPath("cua"); err == nil {
+			health["available"] = true
+		} else {
+			health["reason"] = "cua executable was not found in PATH"
+		}
+	case "mcp":
+		health["configured"] = true
+		health["reason"] = "MCP reachability is checked on the first action"
+	case "mock":
+		health["reason"] = "mock mode never executes real desktop actions"
+	default:
+		health["mode"] = "unavailable"
+		health["reason"] = "no computer-use backend configured"
+	}
+	return health
+}
+
 func (cu *ComputerUse) Schema() map[string]any {
 	return toolutil.Schema("桌面自动化动作", []string{"action"}, map[string]any{
 		"action": map[string]any{

@@ -10,7 +10,10 @@ import {
   type WebContents,
 } from 'electron';
 import { APP_HOST, APP_ORIGIN, APP_SCHEME } from './protocol';
+import { IPC_CHANNELS, IPC_EVENTS } from './ipc-contract';
 import { getShortcut, setShortcut } from './shortcut';
+
+export { IPC_CHANNELS, IPC_EVENTS } from './ipc-contract';
 
 function isAppURL(raw: string): boolean {
   try {
@@ -106,29 +109,6 @@ export function hardenSession(ses: Session): void {
   ses.on('will-download', (e) => e.preventDefault());
 }
 
-export const IPC_CHANNELS = [
-  'desktop:info',
-  'desktop:edit',
-  'desktop:view',
-  'desktop:window',
-  'desktop:windowState',
-  'desktop:openExternal',
-  'desktop:capture',
-  'desktop:newWindow',
-  'desktop:showOpenDialog',
-  'desktop:globalShortcut',
-  'desktop:update:check',
-  'desktop:update:status',
-  'desktop:update:download',
-  'desktop:update:restart',
-  'desktop:tray:sync',
-] as const;
-export const IPC_EVENTS = [
-  'desktop:window-state',
-  'desktop:update-status',
-  'desktop:tray-action',
-] as const;
-
 const EDIT_ACTIONS = [
   'undo',
   'redo',
@@ -156,6 +136,15 @@ const CAPTURE_MAX_WIDTH = 1600;
 function fromAppFrame(e: IpcMainInvokeEvent): boolean {
   const frame = e.senderFrame;
   return !!frame && frame.parent === null && isAppURL(frame.url);
+}
+
+export function guardAppFrame<A extends unknown[], R>(
+  fn: (e: IpcMainInvokeEvent, ...args: A) => R,
+): (e: IpcMainInvokeEvent, ...args: A) => R {
+  return (e: IpcMainInvokeEvent, ...args: A): R => {
+    if (!fromAppFrame(e)) throw new Error('forbidden');
+    return fn(e, ...args);
+  };
 }
 
 function oneOf<T extends string>(list: readonly T[], v: unknown): v is T {
@@ -195,12 +184,7 @@ export function installIpc(
   info: () => Record<string, unknown>,
   newWindow: () => void,
 ): void {
-  const guard =
-    <A extends unknown[], R>(fn: (e: IpcMainInvokeEvent, ...args: A) => R) =>
-    (e: IpcMainInvokeEvent, ...args: A): R => {
-      if (!fromAppFrame(e)) throw new Error('forbidden');
-      return fn(e, ...args);
-    };
+  const guard = guardAppFrame;
 
   ipcMain.handle(
     'desktop:info',

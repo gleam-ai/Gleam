@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"gleam/internal/config"
 	"gleam/internal/harness/credentials"
 	"gleam/internal/harness/growth"
@@ -45,13 +47,17 @@ func (a *Agent) ToolList() []map[string]any {
 	for _, t := range a.Reg.List() {
 		effective := a.Gate.EffectivePermission(t)
 		_, overridden := a.Gate.OverrideOf(t.Name())
-		list = append(list, map[string]any{
+		item := map[string]any{
 			"name":        t.Name(),
 			"description": t.Description(),
 			"permission":  effective.String(),
 			"overridden":  overridden,
 			"schema":      t.Schema(),
-		})
+		}
+		if healthy, ok := t.(interface{ Health() map[string]any }); ok {
+			item["health"] = healthy.Health()
+		}
+		list = append(list, item)
 	}
 	return list
 }
@@ -98,6 +104,15 @@ func (a *Agent) ToolPermissionSet(name, perm string) (map[string]any, error) {
 	}, nil
 }
 
+type requestIDKey struct{}
+
+func WithRequestID(ctx context.Context, id string) context.Context {
+	if strings.TrimSpace(id) == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, requestIDKey{}, id)
+}
+
 func (a *Agent) DirectToolCall(ctx context.Context, name string, args map[string]any,
 	approve func(types.ApprovalRequest) types.ApprovalResponse) (map[string]any, error) {
 	tool, ok := a.Reg.Get(name)
@@ -114,11 +129,34 @@ func (a *Agent) DirectToolCall(ctx context.Context, name string, args map[string
 	// the boundary between approval and execution.
 	roots := a.workspaceRoots()
 	ctx = toolutil.WithRoots(ctx, roots)
+	started := time.Now()
+	approvalRequestID, _ := ctx.Value(requestIDKey{}).(string)
+	requestID := approvalRequestID
+	if requestID == "" {
+		requestID = uuid.NewString()
+	}
 	dec := a.Gate.EvaluateStepIn(ctx, tool, args, false)
-	entry := safety.AuditEntry{Tool: tool.Name(), Risk: dec.Risk, Action: "auto", Reason: dec.Reason}
+	entry := safety.AuditEntry{Tool: tool.Name(), RequestID: requestID, Risk: dec.Risk, Action: "auto", Reason: dec.Reason}
+	finish := func(result string) {
+		entry.Result = result
+		entry.ElapsedMS = time.Since(started).Milliseconds()
+		a.Gate.Record(entry)
+	}
+	recordDecision := func() {
+		entry.ElapsedMS = time.Since(started).Milliseconds()
+		a.Gate.Record(entry)
+	}
+	complete := func(result, detail string) {
+		done := entry
+		done.Action = "completed"
+		done.Result = result
+		done.Detail = detail
+		done.ElapsedMS = time.Since(started).Milliseconds()
+		a.Gate.Record(done)
+	}
 	if err := ctx.Err(); err != nil {
 		entry.Action, entry.Detail = "cancelled", err.Error()
-		a.Gate.Record(entry)
+		finish("cancelled")
 		return nil, err
 	}
 	var approvalErr error
@@ -128,9 +166,10 @@ func (a *Agent) DirectToolCall(ctx context.Context, name string, args map[string
 			return nil, fmt.Errorf("参数无法序列化: %w", err)
 		}
 		resp := approve(types.ApprovalRequest{
-			Plan:   []string{fmt.Sprintf("%s: %s", tool.Name(), detail)},
-			Risk:   dec.Risk,
-			Reason: dec.Reason,
+			RequestID: approvalRequestID,
+			Plan:      []string{fmt.Sprintf("%s: %s", tool.Name(), detail)},
+			Risk:      dec.Risk,
+			Reason:    dec.Reason,
 		})
 		entry.Action, entry.Detail = "approved", resp.Note
 		switch {
@@ -145,23 +184,35 @@ func (a *Agent) DirectToolCall(ctx context.Context, name string, args map[string
 	}
 	if err := ctx.Err(); err != nil {
 		entry.Action, entry.Detail = "cancelled", err.Error()
-		a.Gate.Record(entry)
+		finish("cancelled")
 		return nil, err
 	}
-	a.Gate.Record(entry)
 	if approvalErr != nil {
+		finish("denied")
 		return nil, approvalErr
+	}
+	recordDecision()
+	if err := ctx.Err(); err != nil {
+		complete("cancelled", err.Error())
+		return nil, err
 	}
 	if len(dec.Outside) > 0 {
 		ctx = toolutil.WithRoots(ctx, appendRoots(roots, dec.Outside...))
 	}
 	if err := ctx.Err(); err != nil {
+		complete("cancelled", err.Error())
 		return nil, err
 	}
 	out, err := tool.Execute(ctx, args)
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		complete("cancelled", ctxErr.Error())
+		return nil, ctxErr
+	}
 	if err != nil {
+		complete("failed", err.Error())
 		return nil, err
 	}
+	complete("success", "")
 	return map[string]any{"name": tool.Name(), "output": out}, nil
 }
 

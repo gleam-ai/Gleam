@@ -1,0 +1,209 @@
+[
+  {
+    "channel": "desktop:info",
+    "direction": "invoke",
+    "owner": "shell.security",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:edit",
+    "direction": "invoke",
+    "owner": "shell.security",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:view",
+    "direction": "invoke",
+    "owner": "shell.security",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:window",
+    "direction": "invoke",
+    "owner": "shell.security",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:windowState",
+    "direction": "invoke",
+    "owner": "shell.security",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:openExternal",
+    "direction": "invoke",
+    "owner": "shell.security",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "url-allowlist",
+    "audit": false
+  },
+  {
+    "channel": "desktop:capture",
+    "direction": "invoke",
+    "owner": "shell.security",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:newWindow",
+    "direction": "invoke",
+    "owner": "shell.security",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:showOpenDialog",
+    "direction": "invoke",
+    "owner": "shell.security",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "user-dialog",
+    "audit": false
+  },
+  {
+    "channel": "desktop:globalShortcut",
+    "direction": "invoke",
+    "owner": "shell.security",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:update:check",
+    "direction": "invoke",
+    "owner": "shell.updater",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:update:status",
+    "direction": "invoke",
+    "owner": "shell.updater",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:update:download",
+    "direction": "invoke",
+    "owner": "shell.updater",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "user-click",
+    "audit": false
+  },
+  {
+    "channel": "desktop:update:restart",
+    "direction": "invoke",
+    "owner": "shell.updater",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "user-click",
+    "audit": false
+  },
+  {
+    "channel": "desktop:tray:sync",
+    "direction": "invoke",
+    "owner": "shell.tray",
+    "executor": "shell",
+    "senderPolicy": "app-main-frame",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:window-state",
+    "direction": "event",
+    "owner": "shell.security",
+    "executor": "shell",
+    "senderPolicy": "main-preload",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:update-status",
+    "direction": "event",
+    "owner": "shell.updater",
+    "executor": "shell",
+    "senderPolicy": "main-preload",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "desktop:tray-action",
+    "direction": "event",
+    "owner": "shell.tray",
+    "executor": "shell",
+    "senderPolicy": "main-preload",
+    "permission": "shell",
+    "audit": false
+  },
+  {
+    "channel": "computer-use:screenshot",
+    "direction": "invoke",
+    "owner": "capability.computer-use",
+    "executor": "runtime",
+    "senderPolicy": "app-main-frame",
+    "permission": "runtime-gate",
+    "audit": true
+  },
+  {
+    "channel": "computer-use:click",
+    "direction": "invoke",
+    "owner": "capability.computer-use",
+    "executor": "runtime",
+    "senderPolicy": "app-main-frame",
+    "permission": "runtime-gate",
+    "audit": true
+  },
+  {
+    "channel": "computer-use:type",
+    "direction": "invoke",
+    "owner": "capability.computer-use",
+    "executor": "runtime",
+    "senderPolicy": "app-main-frame",
+    "permission": "runtime-gate",
+    "audit": true
+  },
+  {
+    "channel": "computer-use:open_app",
+    "direction": "invoke",
+    "owner": "capability.computer-use",
+    "executor": "runtime",
+    "senderPolicy": "app-main-frame",
+    "permission": "runtime-gate",
+    "audit": true
+  },
+  {
+    "channel": "computer-use:health",
+    "direction": "invoke",
+    "owner": "capability.computer-use",
+    "executor": "runtime",
+    "senderPolicy": "app-main-frame",
+    "permission": "readonly",
+    "audit": false
+  }
+]
