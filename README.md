@@ -13,7 +13,7 @@
 [![License](https://img.shields.io/github/license/gleam-ai/Gleam?color=22c55e)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.22+-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 
-[Download v0.0.42](https://github.com/gleam-ai/Gleam/releases/latest) · [Website](https://gleam.wangjn.top) · [Docs](docs/)
+[Download v0.0.43](https://github.com/gleam-ai/Gleam/releases/latest) · [Website](https://gleam.wangjn.top) · [Docs](docs/)
 
 </div>
 
@@ -25,13 +25,14 @@ Built from scratch in Go with **zero third-party dependencies**, the core is a s
 
 <img src="assets/screenshots/gleam-desktop-2026-10-23.png" alt="Gleam Desktop with CUA Integration">
 
-## What's new in v0.0.42
+## What's new in v0.0.43
 
-- **Direct tool calls stop writing once cancelled**: a request cancelled while its audit entry was being written could still overwrite a file, on both the auto and the approved path; cancellation is now re-checked right before the tool runs
-- **Direct tool calls are audited**: the gate decision is recorded before execution and distinguishes `auto` / `approved` / `denied` / `unattended` / `cancelled`
-- **Approved outside-workspace paths now execute**: the roots were pinned before approval and never widened, so an approved call still failed with "beyond the allowed workspace"
+- **One IPC contract**: all 23 invoke/event channels now come from a single JSON fixture used by the Electron security guard, computer-use handlers, preload, and contract tests
+- **Computer use runs only in the Go runtime**: Electron forwards authenticated tool calls instead of owning mock, subprocess, or MCP backends; every IPC handler validates the app frame
+- **Honest capability health**: tool lists expose availability and mock state, while MCP stays `configured` until its first reachability check
+- **Complete direct-call audit trail**: decisions and completion events share a `request_id` and record results, elapsed time, and cancellation without false success
 
-Earlier releases (v0.0.27–v0.0.41) are documented in [CHANGELOG.md](CHANGELOG.md); per-version release notes and publishing guides are archived under [docs/releases/](docs/releases/).
+Earlier releases (v0.0.27–v0.0.42) are documented in [CHANGELOG.md](CHANGELOG.md); per-version release notes and publishing guides are archived under [docs/releases/](docs/releases/).
 
 ## What you get
 

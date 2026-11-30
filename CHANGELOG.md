@@ -1,5 +1,16 @@
 # Gleam 优化变更日志
 
+## v0.0.43（2026-11-30）
+
+### Runtime 能力契约：IPC 单一事实源、computer-use 统一执行、审计闭环
+
+- **IPC 通道单一契约（#125）**：新增 `ipc-channels.json` 作为 23 条 invoke/event 通道的唯一 owner，主进程安全校验、computer-use 注册器与 preload 冒烟全部从同一份契约派生，避免三处手写清单漂移。
+- **computer-use 收归 Go runtime**：Electron 不再持有 mock、子进程或 MCP 后端，只通过带 `X-Gleam-Token` 的 `/api/tools/call` 转发；五条 IPC 全部执行 app frame 校验，runtime 返回 `executed:false` 时明确报不可用。
+- **能力健康状态诚实化**：工具列表暴露 `available`、`mode`、`mock`；MCP 未探测前只报告 `configured`，direct 模式检查可执行文件，mock 永不冒充真实执行。
+- **工具直调审计闭环**：执行前落权限判定、执行后落完成事件，以 `request_id` 关联并记录 `result` / `elapsed_ms`；执行期间取消优先记为 `cancelled`，即使工具忽略取消或返回 nil 也不会记成功。
+
+验证：`bash scripts/verify.sh` 六层全过（441s），最终 `--quick` 四层全过（305s）；`go vet ./...`、`go test ./... -count=1 -timeout 300s`、desktop typecheck 与 22 项契约冒烟通过；PR #125 的 CI、独立 CodeQL 与 Desktop contract 全绿。
+
 ## v0.0.42（2026-11-28）
 
 ### 工具直调：取消后不再写文件、审计不缺、批准后的工作区外路径可执行
