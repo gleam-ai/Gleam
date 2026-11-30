@@ -90,6 +90,9 @@ func TestRunGoal_ReferencesAndRoleReachPlanner(t *testing.T) {
 	if result.Status != types.GoalSuccess {
 		t.Fatalf("任务未成功: %+v", result)
 	}
+	if result.Role != "analyst" || result.RoleName != "数据分析师" {
+		t.Errorf("结果缺少角色溯源：role=%q role_name=%q", result.Role, result.RoleName)
+	}
 	if len(f.llm.Calls) == 0 {
 		t.Fatal("规划器没有收到 LLM 请求")
 	}
@@ -99,6 +102,24 @@ func TestRunGoal_ReferencesAndRoleReachPlanner(t *testing.T) {
 		if !strings.Contains(joined, want) {
 			t.Errorf("规划请求缺少 %q: %s", want, joined)
 		}
+	}
+}
+
+func TestRunGoal_PrepareFailureKeepsRole(t *testing.T) {
+	f := newFixture(t, nil)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	result := f.a.RunGoal(ctx, types.GoalRequest{Goal: "对账", Role: "finance_reconciler"})
+	if result.Role != "finance_reconciler" || result.RoleName != "财税对账专员" {
+		t.Errorf("失败结果缺少角色溯源：role=%q role_name=%q", result.Role, result.RoleName)
+	}
+}
+
+func TestRunGoal_InvalidRoleHasNoFallbackName(t *testing.T) {
+	f := newFixture(t, nil)
+	result := f.a.RunGoal(context.Background(), types.GoalRequest{Goal: "对账", Role: "missing_role"})
+	if result.Status != types.GoalFailed || result.Role != "missing_role" || result.RoleName != "" {
+		t.Errorf("非法角色不应回退成通用助手：status=%s role=%q role_name=%q error=%q", result.Status, result.Role, result.RoleName, result.Error)
 	}
 }
 

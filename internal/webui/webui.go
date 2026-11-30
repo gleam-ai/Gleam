@@ -60,6 +60,8 @@ type taskInfo struct {
 	Goal           string             `json:"goal"`
 	Mode           string             `json:"mode"`
 	TaskMode       string             `json:"task_mode,omitempty"`
+	Role           string             `json:"role,omitempty"`
+	RoleName       string             `json:"role_name,omitempty"`
 	ConversationID string             `json:"conversation_id,omitempty"`
 	Status         types.GoalStatus   `json:"status"`
 	Result         *types.GoalResult  `json:"result,omitempty"`

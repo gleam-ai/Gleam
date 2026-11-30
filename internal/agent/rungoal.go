@@ -32,8 +32,13 @@ func (a *Agent) RunGoal(ctx context.Context, req types.GoalRequest) *types.GoalR
 		if ctx.Err() != nil {
 			status = types.GoalCancelled
 		}
+		roleName := ""
+		if req.Role == "" || HasRole(req.Role) {
+			roleName = FindRole(req.Role).Name
+		}
 		return &types.GoalResult{TaskID: req.TaskID, ConversationID: req.ConversationID,
 			Goal: req.Goal, Mode: normalizeMode(req.Mode), TaskMode: normalizeTaskMode(req.TaskMode),
+			Role: req.Role, RoleName: roleName,
 			Status: status, Error: err.Error(), FinishedAt: time.Now()}
 	}
 	return a.runPreparedGoal(p)
@@ -76,6 +81,8 @@ func (a *Agent) runPreparedGoal(p *preparedGoal) *types.GoalResult {
 	result.ConversationID = req.ConversationID
 	result.Mode = mode
 	result.TaskMode = normalizeTaskMode(req.TaskMode)
+	result.Role = req.Role
+	result.RoleName = FindRole(req.Role).Name
 	result.StartedAt = handle.started
 	// trace_id derives from goal + task mode + role + model, deliberately
 	// without a timestamp: the same input with the same model yields the same

@@ -390,7 +390,7 @@ func (s *Server) handleGoalSubmit(w http.ResponseWriter, r *http.Request) {
 	req.TaskID = taskID
 
 	ctx, cancel := context.WithCancel(context.Background())
-	t := &taskInfo{ID: taskID, Goal: body.Goal, Mode: body.Mode, TaskMode: body.TaskMode, ConversationID: body.ConversationID, Status: types.GoalRunning, Started: time.Now(), Cancel: cancel}
+	t := &taskInfo{ID: taskID, Goal: body.Goal, Mode: body.Mode, TaskMode: body.TaskMode, Role: body.Role, RoleName: agent.FindRole(body.Role).Name, ConversationID: body.ConversationID, Status: types.GoalRunning, Started: time.Now(), Cancel: cancel}
 	// Agent owns admission across all entry points. Keep the UI record lock
 	// only until registration, so early progress cannot overtake this record.
 	s.mu.Lock()
@@ -531,8 +531,8 @@ func (s *Server) archivedTask(id string) (*taskInfo, bool) {
 func archivedTaskInfo(g *types.GoalResult) *taskInfo {
 	return &taskInfo{
 		ID: g.TaskID, Goal: g.Goal, Mode: g.Mode, TaskMode: string(g.TaskMode),
-		ConversationID: g.ConversationID,
-		Status:         g.Status, Result: g, Started: g.StartedAt,
+		Role: g.Role, RoleName: g.RoleName, ConversationID: g.ConversationID,
+		Status: g.Status, Result: g, Started: g.StartedAt,
 	}
 }
 

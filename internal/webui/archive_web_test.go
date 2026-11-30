@@ -213,6 +213,8 @@ func TestGoalList_IncludesArchived(t *testing.T) {
 		Mode:     "auto",
 		TaskMode: types.TaskWork,
 		Score:    95,
+		Role:     "finance_reconciler",
+		RoleName: "财税对账专员",
 	})
 	srv.mu.Lock()
 	srv.tasks["task-live"] = &taskInfo{ID: "task-live", Goal: "正在跑的", Status: types.GoalRunning}
@@ -249,6 +251,9 @@ func TestGoalList_IncludesArchived(t *testing.T) {
 	if arch.Mode != "auto" || arch.TaskMode != string(types.TaskWork) {
 		t.Errorf("归档应带出模式，实得 mode=%q task_mode=%q", arch.Mode, arch.TaskMode)
 	}
+	if arch.Role != "finance_reconciler" || arch.RoleName != "财税对账专员" {
+		t.Errorf("归档应带出角色溯源，实得 role=%q role_name=%q", arch.Role, arch.RoleName)
+	}
 	if live, ok := byID["task-live"]; !ok || live.Status != types.GoalRunning {
 		t.Errorf("内存里正在跑的那条要在，且不被档案覆盖：%+v", live)
 	}
@@ -259,8 +264,12 @@ func TestGoalSubmit_ArchivesRunMode(t *testing.T) {
 		{Kind: "plan", Texts: []string{`{"steps":[{"id":"s1","description":"回复","tool":"reply","args":{"text":"模式留档"}}]}`}},
 		{Kind: "reflect", Texts: []string{`{"score":90,"verdict":"done","reason":"ok"}`}},
 	})
-	out := f.call("POST", "/api/goals", map[string]any{"goal": "留模式", "mode": "auto", "task_mode": "code"})
+	out := f.call("POST", "/api/goals", map[string]any{"goal": "留模式", "mode": "auto", "task_mode": "code", "role": "finance_reconciler"})
 	id, _ := out["task_id"].(string)
+	running := f.call("GET", "/api/goals/"+id, nil)
+	if running["role"] != "finance_reconciler" || running["role_name"] != "财税对账专员" {
+		t.Errorf("运行中任务应带出角色溯源：%v", running)
+	}
 	if done := f.waitTask(id, 10*time.Second); done["status"] != "success" {
 		t.Fatalf("任务没跑成：%v", done)
 	}

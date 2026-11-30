@@ -444,6 +444,8 @@ type GoalResult struct {
 	Status           GoalStatus        `json:"status"`
 	Mode             string            `json:"mode,omitempty"`
 	TaskMode         TaskMode          `json:"task_mode,omitempty"`
+	Role             string            `json:"role,omitempty"`
+	RoleName         string            `json:"role_name,omitempty"`
 	Score            int               `json:"score"`
 	Summary          string            `json:"summary"`
 	Error            string            `json:"error,omitempty"`
