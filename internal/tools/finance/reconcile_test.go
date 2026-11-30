@@ -148,6 +148,81 @@ func TestReconcileRejectsOutsideRootAndSameInput(t *testing.T) {
 	}
 }
 
+func TestReconcileRejectsFileAliases(t *testing.T) {
+	for _, kind := range []string{"symlink", "hardlink"} {
+		t.Run(kind, func(t *testing.T) {
+			root := t.TempDir()
+			path := writeCSV(t, root, "input.csv", "transaction_id,date,amount\nA,2026-01-01,1\n")
+			alias := filepath.Join(root, "alias.csv")
+			var err error
+			if kind == "symlink" {
+				err = os.Symlink(path, alias)
+			} else {
+				err = os.Link(path, alias)
+			}
+			if err != nil {
+				if kind == "symlink" {
+					t.Skipf("当前环境不支持符号链接：%v", err)
+				}
+				t.Fatal(err)
+			}
+			tool := &reconcileTool{tools: New(root)}
+			_, err = tool.Execute(context.Background(), map[string]any{
+				"left_csv": path, "right_csv": alias, "output_dir": "out",
+			})
+			if err == nil || !strings.Contains(err.Error(), "同一个文件") {
+				t.Fatalf("文件别名应拒绝：%v", err)
+			}
+		})
+	}
+}
+
+func TestReconcileEscapesFormulaCells(t *testing.T) {
+	root := t.TempDir()
+	var input strings.Builder
+	writer := csv.NewWriter(&input)
+	if err := writer.Write([]string{"transaction_id", "date", "amount"}); err != nil {
+		t.Fatal(err)
+	}
+	ids := []string{"=1+1", "+SUM(A1:A2)", "-1+2", "@SUM(A1:A2)", "A001"}
+	if got := csvCell(" \t=1+1"); got != "' \t=1+1" {
+		t.Fatalf("前导空白后的公式前缀也应转义：%q", got)
+	}
+	for _, id := range ids {
+		if err := writer.Write([]string{id, "2026-01-01", "1.00"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writer.Flush()
+	if err := writer.Error(); err != nil {
+		t.Fatal(err)
+	}
+	left := writeCSV(t, root, "left.csv", input.String())
+	right := writeCSV(t, root, "right.csv", "transaction_id,date,amount\nMATCH,2026-01-01,1.00\n")
+	result := execute(t, root, left, right)
+	data, err := os.ReadFile(result.Outputs.CSVPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows, err := csv.NewReader(strings.NewReader(string(data))).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := make(map[string]bool, len(ids))
+	for _, row := range rows[1:] {
+		got[row[0]] = true
+	}
+	for _, id := range ids {
+		want := id
+		if id != "A001" {
+			want = "'" + id
+		}
+		if !got[want] {
+			t.Fatalf("交易号 %q 的 CSV 单元格应为 %q", id, want)
+		}
+	}
+}
+
 func TestReconcileCancellationLeavesNoOutput(t *testing.T) {
 	root := t.TempDir()
 	left := writeCSV(t, root, "left.csv", "transaction_id,date,amount\nA,2026-01-01,1\n")

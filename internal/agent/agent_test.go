@@ -115,6 +115,14 @@ func TestRunGoal_PrepareFailureKeepsRole(t *testing.T) {
 	}
 }
 
+func TestRunGoal_InvalidRoleHasNoFallbackName(t *testing.T) {
+	f := newFixture(t, nil)
+	result := f.a.RunGoal(context.Background(), types.GoalRequest{Goal: "对账", Role: "missing_role"})
+	if result.Status != types.GoalFailed || result.Role != "missing_role" || result.RoleName != "" {
+		t.Errorf("非法角色不应回退成通用助手：status=%s role=%q role_name=%q error=%q", result.Status, result.Role, result.RoleName, result.Error)
+	}
+}
+
 func TestPlanProgress_NoRawJSONLeak(t *testing.T) {
 	f := newFixture(t, []llm.Scripted{
 		planScript(`{"steps":[{"id":"s1","description":"回复","tool":"reply","args":{"text":"你好"}}]}`),

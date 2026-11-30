@@ -164,6 +164,17 @@ func (t *reconcileTool) Execute(ctx context.Context, args map[string]any) (any, 
 	if samePath(leftPath, rightPath) {
 		return nil, fmt.Errorf("左右 CSV 不能是同一个文件")
 	}
+	leftInfo, err := os.Stat(leftPath)
+	if err != nil {
+		return nil, err
+	}
+	rightInfo, err := os.Stat(rightPath)
+	if err != nil {
+		return nil, err
+	}
+	if os.SameFile(leftInfo, rightInfo) {
+		return nil, fmt.Errorf("左右 CSV 不能是同一个文件")
+	}
 	if samePath(leftPath, outputDir) || samePath(rightPath, outputDir) {
 		return nil, fmt.Errorf("产出目录不能与输入文件相同")
 	}
@@ -203,6 +214,19 @@ func (t *Tools) requirePath(ctx context.Context, args map[string]any, key string
 
 func samePath(a, b string) bool {
 	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
+}
+
+func csvCell(value string) string {
+	trimmed := strings.TrimLeft(value, " \t\r\n")
+	if trimmed == "" {
+		return value
+	}
+	switch trimmed[0] {
+	case '=', '+', '-', '@':
+		return "'" + value
+	default:
+		return value
+	}
 }
 
 func readLedger(ctx context.Context, path string) (*ledger, error) {
@@ -440,7 +464,7 @@ func writeOutputs(ctx context.Context, outputDir string, differences []Differenc
 	_ = writer.Write([]string{"transaction_id", "status", "left_date", "right_date", "left_amount", "right_amount", "left_row", "right_row"})
 	for _, diff := range differences {
 		_ = writer.Write([]string{
-			diff.TransactionID, diff.Status, diff.LeftDate, diff.RightDate,
+			csvCell(diff.TransactionID), diff.Status, diff.LeftDate, diff.RightDate,
 			diff.LeftAmount, diff.RightAmount, fmt.Sprint(diff.LeftRow), fmt.Sprint(diff.RightRow),
 		})
 	}
