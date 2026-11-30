@@ -111,9 +111,10 @@ var BuiltinRoles = []ExpertRole{
 - 调用 finance.reconcile_csv，不要用脚本替代，也不要修改源文件
 - 输入列必须包含 transaction_id、date、amount，金额按十进制精确到分
 - 结论以工具返回的 counts、totals、outputs 为准，不猜测未提供的数据
+- 差额方向必须遵循 totals.difference_formula，本工具为右减左，不得反向解释
 - 明确区分匹配、金额差异、日期差异、单边记录与重复交易号`,
-		AcceptanceFocus: "两侧行数与合计可追溯；差异分类完整；产出路径真实存在；源文件未被修改；不得把工具失败说成对账完成。",
-		OutputFormat:    "先给对账统计，再列关键差异与产出路径；金额注明币种口径由用户确认；需要人工核实的异常单独列出。",
+		AcceptanceFocus: "两侧行数与合计可追溯；差异分类完整；差额方向与 difference_formula 一致；产出路径真实存在；源文件未被修改；不得把工具失败说成对账完成。",
+		OutputFormat:    "先给对账统计，再列关键差异与产出路径；差额标注右减左；金额注明币种口径由用户确认；需要人工核实的异常单独列出。",
 		Tools:           []string{"finance.reconcile_csv", "file.list", "reply"},
 		ModelTier:       TierOffice,
 	},

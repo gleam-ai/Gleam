@@ -495,6 +495,36 @@ type rawPlan struct {
 
 const maxAcceptance = 4
 
+func normalizeDependencyList(raw any) ([]string, error) {
+	items, ok := raw.([]any)
+	if !ok {
+		return nil, fmt.Errorf("必须是字符串数组")
+	}
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		id, ok := item.(string)
+		if !ok || strings.TrimSpace(id) == "" {
+			return nil, fmt.Errorf("每一项必须是非空步骤 ID")
+		}
+		out = append(out, strings.TrimSpace(id))
+	}
+	return out, nil
+}
+
+func mergeDependencies(primary, extra []string) []string {
+	out := make([]string, 0, len(primary)+len(extra))
+	seen := make(map[string]bool, len(primary)+len(extra))
+	for _, group := range [][]string{primary, extra} {
+		for _, id := range group {
+			if !seen[id] {
+				seen[id] = true
+				out = append(out, id)
+			}
+		}
+	}
+	return out
+}
+
 func normalizeAcceptance(in []string) []string {
 	var out []string
 	seen := map[string]bool{}
@@ -552,11 +582,20 @@ func (p *Planner) validate(raw []byte, goal string) (types.Plan, error) {
 		if args == nil {
 			args = map[string]any{}
 		}
+		deps := append([]string(nil), rs.DependsOn...)
+		if raw, ok := args["depends_on"]; ok {
+			listed, err := normalizeDependencyList(raw)
+			if err != nil {
+				return types.Plan{}, fmt.Errorf("步骤 %s 的 depends_on 不合法: %w", id, err)
+			}
+			deps = mergeDependencies(deps, listed)
+			delete(args, "depends_on")
+		}
 		if err := toolutil.ValidateArgs(tool, args); err != nil {
 			return types.Plan{}, fmt.Errorf("步骤 %s（%s）参数不合法: %w", id, tool.Name(), err)
 		}
 		plan.Steps = append(plan.Steps, types.Step{
-			ID: id, Description: rs.Description, Tool: tool.Name(), Args: args, DependsOn: rs.DependsOn,
+			ID: id, Description: rs.Description, Tool: tool.Name(), Args: args, DependsOn: deps,
 		})
 	}
 	if err := types.ValidateStepGraph(plan.Steps); err != nil {

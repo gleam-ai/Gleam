@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"gleam/internal/harness/registry"
 	"gleam/internal/harness/safety"
@@ -91,6 +92,135 @@ func TestExecute_ReplyReferencingWithoutDependsOnIsComposed(t *testing.T) {
 	}
 	if composer.calls != 1 || res.ReplyText != "final answer" {
 		t.Errorf("calls = %d reply = %q, want 1 and the composed answer", composer.calls, res.ReplyText)
+	}
+}
+
+func TestExecute_WholeObjectReferenceIsComposedAsText(t *testing.T) {
+	composer := &fakeComposer{out: "final answer"}
+	e, _ := newComposerExecutor(composer)
+	plan := types.Plan{Steps: []types.Step{
+		{ID: "s1", Tool: "producer"},
+		{ID: "s2", Tool: "reply", Args: map[string]any{"text": "$ref:s1"}},
+	}}
+	res := e.Execute(context.Background(), plan, "t", "auto", false)
+	if res.Succeeded != 2 {
+		t.Fatalf("succeeded = %d, s2 error: %s", res.Succeeded, res.ByID["s2"].Error)
+	}
+	if composer.calls != 1 || len(composer.drafts) != 1 || composer.drafts[0] != `{"text":"PRODUCED"}` {
+		t.Fatalf("calls = %d drafts = %q, want object evidence serialized as reply text", composer.calls, composer.drafts)
+	}
+	if res.ReplyText != "final answer" {
+		t.Errorf("reply text = %q, want composed answer", res.ReplyText)
+	}
+}
+
+func TestExecute_ReferenceAfterUnclosedBraceStillComposes(t *testing.T) {
+	composer := &fakeComposer{out: "final answer"}
+	e, _ := newComposerExecutor(composer)
+	plan := types.Plan{Steps: []types.Step{
+		{ID: "s1", Tool: "producer"},
+		{ID: "s2", Tool: "reply", Args: map[string]any{
+			"text": "前缀 {ref:未闭合，结果 $ref:s1.text",
+		}},
+	}}
+	res := e.Execute(context.Background(), plan, "t", "auto", false)
+	if res.Succeeded != 2 {
+		t.Fatalf("succeeded = %d, s2 error: %s", res.Succeeded, res.ByID["s2"].Error)
+	}
+	if composer.calls != 1 || len(composer.drafts) != 1 || composer.drafts[0] != "前缀 {ref:未闭合，结果 PRODUCED" {
+		t.Fatalf("calls = %d drafts = %q, want the later valid reference resolved", composer.calls, composer.drafts)
+	}
+}
+
+func TestExecute_EmbeddedDollarRefIsInterpolatedBeforeCompose(t *testing.T) {
+	composer := &fakeComposer{out: "final answer"}
+	e, _ := newComposerExecutor(composer)
+	plan := types.Plan{Steps: []types.Step{
+		{ID: "s1", Tool: "producer"},
+		{ID: "s2", Tool: "reply", DependsOn: []string{"s1"}, Args: map[string]any{
+			"text": "统计结果：$ref:s1.text",
+		}},
+	}}
+	res := e.Execute(context.Background(), plan, "t", "auto", false)
+	if res.Succeeded != 2 {
+		t.Fatalf("succeeded = %d, s2 error: %s", res.Succeeded, res.ByID["s2"].Error)
+	}
+	if composer.calls != 1 || len(composer.drafts) != 1 || composer.drafts[0] != "统计结果：PRODUCED" {
+		t.Fatalf("calls = %d drafts = %q, want interpolated evidence", composer.calls, composer.drafts)
+	}
+	if res.ReplyText != "final answer" {
+		t.Errorf("reply text = %q, want the composed answer", res.ReplyText)
+	}
+}
+
+func TestExecute_PlannerArgsDependencyWaitsAndComposes(t *testing.T) {
+	composer := &fakeComposer{out: "final answer"}
+	e, r := newComposerExecutor(composer)
+	p := &Planner{Reg: r}
+	plan, err := p.validate([]byte(`{"steps":[
+		{"id":"s1","tool":"producer","args":{}},
+		{"id":"s2","tool":"reply","args":{"depends_on":["s1"],"text":"统计结果：$ref:s1.text"}}
+	]}`), "the goal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res := e.Execute(context.Background(), plan, "t", "auto", false)
+	if res.Succeeded != 2 {
+		t.Fatalf("succeeded = %d, s2 error: %s", res.Succeeded, res.ByID["s2"].Error)
+	}
+	if composer.calls != 1 || len(composer.drafts) != 1 || composer.drafts[0] != "统计结果：PRODUCED" {
+		t.Fatalf("calls = %d drafts = %q, want composed evidence", composer.calls, composer.drafts)
+	}
+	if res.ReplyText != "final answer" {
+		t.Errorf("reply text = %q, want the composed answer", res.ReplyText)
+	}
+}
+
+func TestExecute_ComposedReplyWithResidualRefIsIncomplete(t *testing.T) {
+	composer := &fakeComposer{out: "统计结果：$ref:s1.text"}
+	e, _ := newComposerExecutor(composer)
+	plan := types.Plan{Steps: []types.Step{
+		{ID: "s1", Tool: "producer"},
+		{ID: "s2", Tool: "reply", DependsOn: []string{"s1"}, Args: map[string]any{
+			"text": "draft {ref:s1.text}",
+		}},
+	}}
+	res := e.Execute(context.Background(), plan, "t", "auto", false)
+	if !res.ReplyIncomplete {
+		t.Fatal("a reply with an unresolved reference must not be treated as complete")
+	}
+	if got := statusOfExec(res); got != types.GoalPartial {
+		t.Errorf("status = %q, want partial", got)
+	}
+}
+
+type deadlineComposer struct {
+	deadline time.Time
+	ok       bool
+}
+
+func (c *deadlineComposer) Compose(ctx context.Context, _, _ string) (string, error) {
+	c.deadline, c.ok = ctx.Deadline()
+	return "", errors.New("stop")
+}
+
+func TestExecute_ReplyComposeUsesStepTimeout(t *testing.T) {
+	composer := &deadlineComposer{}
+	e, _ := newComposerExecutor(composer)
+	e.StepTimeout = 2 * time.Second
+	plan := types.Plan{Steps: []types.Step{
+		{ID: "s1", Tool: "producer"},
+		{ID: "s2", Tool: "reply", DependsOn: []string{"s1"}, Args: map[string]any{"text": "draft {ref:s1.text}"}},
+	}}
+	res := e.Execute(context.Background(), plan, "t", "auto", false)
+	if res.Succeeded != 2 {
+		t.Fatalf("succeeded = %d, s2 error: %s", res.Succeeded, res.ByID["s2"].Error)
+	}
+	if !composer.ok {
+		t.Fatal("compose call must inherit a bounded step deadline")
+	}
+	if remaining := time.Until(composer.deadline); remaining <= 0 || remaining > e.StepTimeout {
+		t.Errorf("compose deadline = %v, want within %v", composer.deadline, e.StepTimeout)
 	}
 }
 
@@ -201,6 +331,9 @@ func TestLLMReplyComposerCompose(t *testing.T) {
 	req := client.req
 	if kind := llm.KindOf(req.System); kind != "compose" {
 		t.Errorf("task kind = %q, want compose", kind)
+	}
+	if !strings.Contains(req.System, "计算方向必须原样遵循") {
+		t.Error("composer must preserve explicit calculation direction")
 	}
 	if len(req.Messages) != 1 || req.Messages[0].Role != llm.RoleUser {
 		t.Fatalf("messages = %+v, want one user message", req.Messages)

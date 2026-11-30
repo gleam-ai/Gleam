@@ -131,9 +131,8 @@ type Result struct {
 	ExecutedPlan types.Plan
 	ReplyText    string
 	// ReplyIncomplete records that the final reply was produced best-effort
-	// while one of its evidence steps had failed. Executor is the only layer
-	// that sees both the degradation and the dependency results, so it owns
-	// this fact; the completion check and the summary only read it.
+	// while evidence was missing or references remained unresolved. Executor
+	// owns this fact because it sees both degradation and dependency results.
 	ReplyIncomplete bool
 	Succeeded       int
 	Failed          int
@@ -197,6 +196,15 @@ func replyDepsMissing(step types.Step, state *execState) bool {
 		}
 	}
 	return false
+}
+
+func replyHasResidualRef(r types.StepResult) bool {
+	out, ok := r.Output.(map[string]any)
+	if !ok {
+		return false
+	}
+	text, ok := out["text"].(string)
+	return ok && hasRefs(text)
 }
 
 // Grants never outlive a task; write approval covers only the current step.
@@ -491,7 +499,7 @@ func (e *Executor) Execute(ctx context.Context, plan types.Plan, taskID, mode st
 		res.Steps = append(res.Steps, r)
 		res.ByID[r.StepID] = &res.Steps[i]
 		if r.Tool == "reply" && r.Status == types.StepSucceeded && !res.ReplyIncomplete {
-			if state.wasDegraded(r.StepID) || replyDepsMissing(plan.Steps[i], state) {
+			if state.wasDegraded(r.StepID) || replyDepsMissing(plan.Steps[i], state) || replyHasResidualRef(r) {
 				res.ReplyIncomplete = true
 			}
 		}
@@ -527,7 +535,7 @@ func (e *Executor) Execute(ctx context.Context, plan types.Plan, taskID, mode st
 		res.ExecutedPlan.Steps = append(res.ExecutedPlan.Steps, exec)
 	}
 	if res.ReplyIncomplete {
-		notify(progress(taskID, "execute", "⚠ 最终答复依赖的步骤未成功，本次不会判定为完成", 80, "warn"))
+		notify(progress(taskID, "execute", "⚠ 最终答复证据不完整或仍有未解析引用，本次不会判定为完成", 80, "warn"))
 	}
 	if ctx.Err() != nil {
 		res.Cancelled = true
@@ -751,8 +759,17 @@ func (e *Executor) runStep(ctx context.Context, state *execState, step types.Ste
 		r.ErrorKind = types.ErrParam
 		return finalize()
 	}
-	if step.Tool == "reply" && (len(step.DependsOn) > 0 || hasRefs(step.Args)) {
-		args = e.composeReply(ctx, args)
+	if step.Tool == "reply" {
+		if text, ok := args["text"]; ok {
+			if _, ok := text.(string); !ok {
+				args["text"] = stringify(text)
+			}
+		}
+		if len(step.DependsOn) > 0 || hasRefs(step.Args) {
+			composeCtx, cancelCompose := context.WithTimeout(ctx, timeout)
+			args = e.composeReply(composeCtx, args)
+			cancelCompose()
+		}
 	}
 	r.FinalArgs = args
 	if err := toolutil.ValidateArgs(tool, args); err != nil {
@@ -1052,7 +1069,7 @@ func substValue(v any, resolve func(ref string) (any, bool, error)) (any, error)
 			v, _, err := resolve(ref)
 			return v, err
 		}
-		if strings.Contains(t, "{ref:") {
+		if strings.Contains(t, "{ref:") || strings.Contains(t, "$ref:") {
 			return interpRef(t, resolve)
 		}
 		return t, nil
@@ -1074,19 +1091,18 @@ func substValue(v any, resolve func(ref string) (any, bool, error)) (any, error)
 }
 
 func exactRef(s string) (string, bool) {
-	if strings.HasPrefix(s, "$ref:") && len(s) > len("$ref:") {
-		return s[len("$ref:"):], true
+	start, end, ref, ok := types.NextReference(s)
+	if !ok || start != 0 || end != len(s) || !strings.HasPrefix(s, "$ref:") {
+		return "", false
 	}
-	return "", false
+	return ref, true
 }
 
 func hasRefs(v any) bool {
 	switch t := v.(type) {
 	case string:
-		if _, ok := exactRef(t); ok {
-			return true
-		}
-		return strings.Contains(t, "{ref:")
+		_, _, _, ok := types.NextReference(t)
+		return ok
 	case map[string]any:
 		for _, item := range t {
 			if hasRefs(item) {
@@ -1140,25 +1156,18 @@ func navigate(v any, path string) (any, bool) {
 func interpRef(s string, resolve func(ref string) (any, bool, error)) (any, error) {
 	var b strings.Builder
 	for {
-		start := strings.Index(s, "{ref:")
-		if start < 0 {
+		start, end, ref, ok := types.NextReference(s)
+		if !ok {
 			b.WriteString(s)
 			break
 		}
-		end := strings.Index(s[start:], "}")
-		if end < 0 {
-			b.WriteString(s)
-			break
-		}
-		end += start
 		b.WriteString(s[:start])
-		ref := s[start+len("{ref:") : end]
 		v, _, err := resolve(ref)
 		if err != nil {
 			return nil, err
 		}
 		b.WriteString(stringify(v))
-		s = s[end+1:]
+		s = s[end:]
 	}
 	return b.String(), nil
 }

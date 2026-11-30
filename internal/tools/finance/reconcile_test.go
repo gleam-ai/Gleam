@@ -47,6 +47,30 @@ func execute(t *testing.T, root, left, right string) *Result {
 	return result
 }
 
+func TestReconcileDifferenceDirectionIsMachineReadable(t *testing.T) {
+	root := t.TempDir()
+	left := writeCSV(t, root, "left.csv", "transaction_id,date,amount\nA,2026-01-01,10.00\n")
+	right := writeCSV(t, root, "right.csv", "transaction_id,date,amount\nA,2026-01-01,12.50\n")
+	tool := &reconcileTool{tools: New(root)}
+	if !strings.Contains(tool.Description(), "右减左") {
+		t.Fatal("工具说明必须明确差额口径为右减左")
+	}
+	result := execute(t, root, left, right)
+	encoded, err := json.Marshal(result)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var payload struct {
+		Totals map[string]any `json:"totals"`
+	}
+	if err := json.Unmarshal(encoded, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if got := payload.Totals["difference_formula"]; got != "right - left" {
+		t.Fatalf("difference_formula = %v, want right - left", got)
+	}
+}
+
 func TestReconcileClassifiesDifferencesAndPreservesSources(t *testing.T) {
 	root := t.TempDir()
 	left := writeCSV(t, root, "left.csv", "transaction_id,date,amount\nA,2026-01-01,10.00\nB,2026-01-02,20.00\nC,2026-01-03,30.00\nD,2026-01-04,40.00\nE,2026-01-05,50.00\nF,2026-01-06,60.00\n")
@@ -58,7 +82,7 @@ func TestReconcileClassifiesDifferencesAndPreservesSources(t *testing.T) {
 	if result.Counts != (Counts{Matched: 2, AmountMismatch: 1, DateMismatch: 1, OnlyInLeft: 1, OnlyInRight: 1, DuplicateID: 1}) {
 		t.Fatalf("分类不正确：%+v", result.Counts)
 	}
-	if result.Totals != (Totals{LeftCents: 21000, RightCents: 32100, DifferenceCents: 11100, LeftAmount: "210.00", RightAmount: "321.00", DifferenceAmount: "111.00"}) {
+	if result.Totals != (Totals{LeftCents: 21000, RightCents: 32100, DifferenceCents: 11100, DifferenceFormula: "right - left", LeftAmount: "210.00", RightAmount: "321.00", DifferenceAmount: "111.00"}) {
 		t.Fatalf("合计不正确：%+v", result.Totals)
 	}
 	if result.Inputs.Left.Rows != 6 || result.Inputs.Right.Rows != 7 || len(result.Inputs.Left.SHA256) != 64 {
