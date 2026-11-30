@@ -176,7 +176,7 @@ func TestExecute_PlannerArgsDependencyWaitsAndComposes(t *testing.T) {
 	}
 }
 
-func TestExecute_ComposedReplyWithResidualRefIsIncomplete(t *testing.T) {
+func TestExecute_ComposedReplyWithResidualRefFallsBackToEvidenceDraft(t *testing.T) {
 	composer := &fakeComposer{out: "统计结果：$ref:s1.text"}
 	e, _ := newComposerExecutor(composer)
 	plan := types.Plan{Steps: []types.Step{
@@ -186,11 +186,53 @@ func TestExecute_ComposedReplyWithResidualRefIsIncomplete(t *testing.T) {
 		}},
 	}}
 	res := e.Execute(context.Background(), plan, "t", "auto", false)
-	if !res.ReplyIncomplete {
-		t.Fatal("a reply with an unresolved reference must not be treated as complete")
+	if res.ReplyIncomplete {
+		t.Fatal("a rejected composition must fall back to the interpolated evidence draft")
 	}
-	if got := statusOfExec(res); got != types.GoalPartial {
-		t.Errorf("status = %q, want partial", got)
+	if res.ReplyText != "draft PRODUCED" {
+		t.Errorf("reply text = %q, want the interpolated evidence draft", res.ReplyText)
+	}
+	if got := statusOfExec(res); got != types.GoalSuccess {
+		t.Errorf("status = %q, want success", got)
+	}
+}
+
+func TestExecute_MultiReferenceDraftSurvivesRejectedComposition(t *testing.T) {
+	composer := &fakeComposer{out: "counts: {ref:s1.counts}"}
+	e, r := newComposerExecutor(composer)
+	r.MustRegister(&funcTool{name: "reconcile", perm: types.PermissionReadOnly, fn: func(context.Context, map[string]any) (any, error) {
+		return map[string]any{
+			"counts":  map[string]any{"matched": 2},
+			"totals":  map[string]any{"difference_cents": -1751},
+			"outputs": map[string]any{"csv_path": "round.csv"},
+		}, nil
+	}})
+	plan := types.Plan{Steps: []types.Step{
+		{ID: "s1", Tool: "reconcile"},
+		{ID: "s2", Tool: "reply", Args: map[string]any{"text": "counts: {ref:s1.counts}\ntotals: {ref:s1.totals}\noutputs: {ref:s1.outputs}"}},
+	}}
+	res := e.Execute(context.Background(), plan, "t", "auto", false)
+	if res.ReplyIncomplete {
+		t.Fatal("multi-reference draft must not be marked degraded")
+	}
+	want := "counts: {\"matched\":2}\ntotals: {\"difference_cents\":-1751}\noutputs: {\"csv_path\":\"round.csv\"}"
+	if res.ReplyText != want {
+		t.Errorf("reply text = %q, want %q", res.ReplyText, want)
+	}
+}
+
+func TestReplyHasResidualRef(t *testing.T) {
+	for _, tc := range []struct {
+		text string
+		want bool
+	}{
+		{text: "plain answer", want: false},
+		{text: "counts: $ref:s1.counts", want: true},
+		{text: "counts: {ref:s1.counts}", want: true},
+	} {
+		if got := replyHasResidualRef(types.StepResult{Output: map[string]any{"text": tc.text}}); got != tc.want {
+			t.Errorf("replyHasResidualRef(%q) = %v, want %v", tc.text, got, tc.want)
+		}
 	}
 }
 
