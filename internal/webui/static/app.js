@@ -546,6 +546,9 @@ document.addEventListener('click', (e) => {
     ...document.querySelectorAll('#task-seg button[data-task]'),
   ].find((b) => b.dataset.task === task);
   if (taskBtn) taskBtn.click();
+  if (card.dataset.role) {
+    selectRole(card.dataset.role, card.dataset.roleName);
+  }
   autoResize();
   goalInput.focus();
 });
@@ -1909,9 +1912,10 @@ function renderTaskCard(info, prepend) {
   const meta = el('div', 'goal-meta');
   // 后台触发（定时任务）没有安全模式记录，宁可缺这个徽标，也不替它编一个"请我批准"
   const modeLabel = PERM_FRIENDLY[info.mode] || '';
+  const roleLabel = info.role_name || '';
   const taskLabel = TASK_LABEL[info.task_mode] || '';
   const runLabel = [modeLabel, taskLabel].filter(Boolean).join(' · ');
-  meta.innerHTML = `${statusBadge(info.status)}${runLabel ? `<span class="badge badge--mode">${esc(runLabel)}</span>` : ''}<span class="stat">${esc((info.task_id || '').slice(0, 8))}</span><span class="stat" data-role="elapsed"></span>`;
+  meta.innerHTML = `${statusBadge(info.status)}${roleLabel ? `<span class="badge badge--role" data-role="role">${esc(roleLabel)}</span>` : ''}${runLabel ? `<span class="badge badge--mode">${esc(runLabel)}</span>` : ''}<span class="stat">${esc((info.task_id || '').slice(0, 8))}</span><span class="stat" data-role="elapsed"></span>`;
   main.appendChild(meta);
   head.appendChild(main);
   const ringSlot = el('div');
@@ -1935,6 +1939,9 @@ function renderTaskCard(info, prepend) {
   const checkSlot = el('div');
   checkSlot.hidden = true;
   checkSlot.dataset.role = 'checks';
+  const reconcileSlot = el('div');
+  reconcileSlot.hidden = true;
+  reconcileSlot.dataset.role = 'reconcile';
   const changeSlot = el('div');
   changeSlot.hidden = true;
   changeSlot.dataset.role = 'changes';
@@ -1945,12 +1952,14 @@ function renderTaskCard(info, prepend) {
     skill: el('div'),
     error: errSlot,
     checks: checkSlot,
+    reconcile: reconcileSlot,
     changes: changeSlot,
     process,
   };
   card.appendChild(slots.approval);
   card.appendChild(slots.error);
   card.appendChild(slots.summary);
+  card.appendChild(slots.reconcile);
   card.appendChild(slots.checks);
   card.appendChild(slots.changes);
   card.appendChild(process);
@@ -2761,6 +2770,178 @@ async function refreshApprovals() {
   }
 }
 
+const RECONCILE_LABELS = {
+  matched: '匹配',
+  amount_mismatch: '金额差异',
+  date_mismatch: '日期差异',
+  only_in_left: '仅左侧',
+  only_in_right: '仅右侧',
+  duplicate_id: '重复交易号',
+};
+
+function reconcileAmount(totals, key) {
+  if (totals && typeof totals[key + '_amount'] === 'string') {
+    return totals[key + '_amount'];
+  }
+  const cents = totals && totals[key + '_cents'];
+  return Number.isSafeInteger(cents)
+    ? (cents / 100).toFixed(2)
+    : '精度不可安全展示';
+}
+
+function renderReconciliation(t, result) {
+  const slot = t.slots && t.slots.reconcile;
+  if (!slot) return;
+  const steps = Array.isArray(result.steps) ? result.steps : [];
+  const step = [...steps]
+    .reverse()
+    .find(
+      (s) => s.tool === 'finance.reconcile_csv' && s.status === 'succeeded',
+    );
+  const data = step && step.output;
+  if (!data && result.role !== 'finance_reconciler') {
+    slot.hidden = true;
+    slot.replaceChildren();
+    return;
+  }
+  slot.hidden = false;
+  slot.replaceChildren();
+  const panel = el('section', 'reconcile-panel');
+  panel.setAttribute('aria-label', '财税对账结果');
+  const head = el('div', 'reconcile-head');
+  head.appendChild(el('div', 'reconcile-title', '对账结果'));
+  head.appendChild(el('span', 'reconcile-verified', '工具实测'));
+  panel.appendChild(head);
+  if (!data || !data.counts || !data.totals) {
+    panel.appendChild(
+      el(
+        'p',
+        'reconcile-empty',
+        result.status === 'failed'
+          ? '本次未生成对账结果；修正输入或权限后重试。'
+          : '本次没有可核验的对账工具结果，不能把模型描述当作对账统计。',
+      ),
+    );
+    slot.appendChild(panel);
+    return;
+  }
+
+  const stats = el('div', 'reconcile-stats');
+  Object.entries(RECONCILE_LABELS).forEach(([key, label]) => {
+    const item = el('div', 'reconcile-stat');
+    item.appendChild(el('strong', null, String(data.counts[key] ?? 0)));
+    item.appendChild(el('span', null, label));
+    stats.appendChild(item);
+  });
+  panel.appendChild(stats);
+
+  const totals = el('div', 'reconcile-totals');
+  [
+    ['左侧合计', reconcileAmount(data.totals, 'left')],
+    ['右侧合计', reconcileAmount(data.totals, 'right')],
+    ['差额（右 − 左）', reconcileAmount(data.totals, 'difference')],
+  ].forEach(([label, value]) => {
+    const item = el('div');
+    item.appendChild(el('span', null, label));
+    item.appendChild(el('strong', null, value));
+    totals.appendChild(item);
+  });
+  panel.appendChild(totals);
+  panel.appendChild(
+    el(
+      'p',
+      'reconcile-unit',
+      '金额沿用 CSV 原始单位，精确到分；币种请人工确认。',
+    ),
+  );
+
+  const source = el('details', 'reconcile-details');
+  source.appendChild(el('summary', null, '输入溯源'));
+  ['left', 'right'].forEach((side) => {
+    const info = data.inputs && data.inputs[side];
+    if (!info) return;
+    const line = el('div', 'reconcile-source');
+    line.appendChild(el('span', null, side === 'left' ? '左侧' : '右侧'));
+    line.appendChild(el('code', null, String(info.path || '')));
+    line.appendChild(
+      el(
+        'small',
+        null,
+        `${info.rows ?? 0} 行 · SHA-256 ${info.sha256 || '缺失'}`,
+      ),
+    );
+    source.appendChild(line);
+  });
+  panel.appendChild(source);
+
+  const outputs = el('div', 'reconcile-outputs');
+  outputs.appendChild(el('span', null, '产出文件'));
+  if (data.outputs && data.outputs.csv_path) {
+    const csv = el('code', null, String(data.outputs.csv_path));
+    csv.title = '完整差异 CSV';
+    outputs.appendChild(csv);
+  }
+  if (data.outputs && data.outputs.json_path) {
+    const json = el('code', null, String(data.outputs.json_path));
+    json.title = '可追溯统计 JSON';
+    outputs.appendChild(json);
+  }
+  panel.appendChild(outputs);
+
+  const differences = Array.isArray(data.differences_preview)
+    ? data.differences_preview
+    : [];
+  panel.appendChild(el('h3', 'reconcile-subtitle', '差异明细'));
+  if (!differences.length) {
+    panel.appendChild(el('p', 'reconcile-empty', '没有差异记录。'));
+  } else {
+    const table = el('table', 'reconcile-table');
+    const thead = document.createElement('thead');
+    const header = document.createElement('tr');
+    ['交易号', '分类', '左侧', '右侧'].forEach((label) => {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = label;
+      header.appendChild(th);
+    });
+    thead.appendChild(header);
+    table.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    differences.forEach((diff) => {
+      const row = document.createElement('tr');
+      const values = [
+        String(diff.transaction_id || ''),
+        RECONCILE_LABELS[diff.status] || String(diff.status || '未知'),
+        diff.left_row
+          ? `${diff.left_amount || '—'} · ${diff.left_date || '—'} · 第 ${diff.left_row} 行`
+          : '—',
+        diff.right_row
+          ? `${diff.right_amount || '—'} · ${diff.right_date || '—'} · 第 ${diff.right_row} 行`
+          : '—',
+      ];
+      values.forEach((value, index) => {
+        const td = document.createElement('td');
+        td.textContent = value;
+        if (index === 1) td.dataset.status = String(diff.status || '');
+        row.appendChild(td);
+      });
+      tbody.appendChild(row);
+    });
+    table.appendChild(tbody);
+    panel.appendChild(table);
+  }
+  if (data.preview_truncated) {
+    panel.appendChild(
+      el(
+        'p',
+        'reconcile-truncated',
+        '预览仅展示前 200 条；完整差异以上方 CSV 为准。',
+      ),
+    );
+  }
+  slot.appendChild(panel);
+}
+
 function applyResult(taskID, result) {
   markTaskFinished(taskID, result && result.status);
   // The list is a running-progress artifact: drop it once the task settles, or
@@ -2775,6 +2956,18 @@ function applyResult(taskID, result) {
   if (t.slots.process) t.slots.process.open = false;
   t.info.status = result.status;
   t.info.result = result;
+  if (result.role_name) {
+    t.info.role = result.role;
+    t.info.role_name = result.role_name;
+    const meta = t.card.querySelector('.goal-meta');
+    let roleBadge = meta && meta.querySelector('[data-role="role"]');
+    if (meta && !roleBadge) {
+      roleBadge = el('span', 'badge badge--role');
+      roleBadge.dataset.role = 'role';
+      meta.insertBefore(roleBadge, meta.querySelector('.badge--mode'));
+    }
+    if (roleBadge) roleBadge.textContent = result.role_name;
+  }
   // 任务定格了，卡片上还没裁决的审批就地失效：留着两个按钮等于邀请用户去点一个
   // 已经不存在的决定（在另一个窗口批掉、或超时被自动拒绝，都会走到这一步）。
   t.card.querySelectorAll('.approval-card').forEach((box) => {
@@ -2894,6 +3087,7 @@ function applyResult(taskID, result) {
   // 改动清单与验收清单同时定格：前者答"我的盘上被写了什么、能不能不认账"，
   // 只在「执行详情」弹层渲染会让 README 那句"任务卡上列"落空。
   renderChanges(t, result);
+  renderReconciliation(t, result);
   // 回复渲染：对话模式已流式实时输出的内容，收尾时定格为最终结果（失败则保留已流出部分），不再重播打字机
   const summaryEl = t.slots.summary;
   const text = result.summary || '';
@@ -6399,6 +6593,10 @@ function convoComplete(taskID, result) {
     demoteMilestone(live.msLive);
     settleRunSection(live);
     appendMsgActs(live.bodyEl, { task_id: taskID, mode: live.taskMode });
+    const reconcileSlot = el('div');
+    reconcileSlot.hidden = true;
+    live.bodyEl.appendChild(reconcileSlot);
+    renderReconciliation({ slots: { reconcile: reconcileSlot } }, result);
     if (cancelled && text && text !== (result.error || '')) {
       live.bodyEl.appendChild(
         el(
@@ -6606,6 +6804,20 @@ document.addEventListener('click', (event) => {
   if (!rolePicker.contains(event.target)) rolePicker.open = false;
 });
 
+function selectRole(id, name) {
+  currentRole = id;
+  if (name) $('#role-current').textContent = name;
+  $('#role-picker').open = false;
+  if (expertBar) {
+    expertBar.querySelectorAll('.expert-tag').forEach((tag) => {
+      tag.setAttribute(
+        'aria-checked',
+        tag.dataset.role === id ? 'true' : 'false',
+      );
+    });
+  }
+}
+
 function renderExpertTags(roles) {
   if (!expertBar) return;
   expertBar.innerHTML = '';
@@ -6624,16 +6836,8 @@ function renderExpertTags(roles) {
       '</span>';
     if (r.id === currentRole) $('#role-current').textContent = r.name;
     btn.addEventListener('click', () => {
-      currentRole = r.id;
-      $('#role-current').textContent = r.name;
-      $('#role-picker').open = false;
+      selectRole(r.id, r.name);
       $('#role-picker summary').focus();
-      expertBar.querySelectorAll('.expert-tag').forEach((t) => {
-        t.setAttribute(
-          'aria-checked',
-          t.dataset.role === r.id ? 'true' : 'false',
-        );
-      });
     });
     expertBar.appendChild(btn);
   });

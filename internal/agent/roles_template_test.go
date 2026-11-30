@@ -25,7 +25,7 @@ func realishRegistry(t *testing.T) *registry.Registry {
 	for _, name := range []string{
 		"memory.save", "memory.search",
 		"schedule.create", "schedule.list", "schedule.delete",
-		"skill.list", "skill.run",
+		"skill.list", "skill.run", "finance.reconcile_csv",
 	} {
 		reg.MustRegister(&funcTool{name: name, perm: types.PermissionReadOnly})
 	}

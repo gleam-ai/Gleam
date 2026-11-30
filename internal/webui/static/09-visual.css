@@ -77,6 +77,168 @@
   outline-offset: 1px;
 }
 
+/* ---------- 财税对账结果 ---------- */
+.badge--role {
+  color: var(--color-accent);
+  border-color: color-mix(in srgb, var(--color-accent) 30%, transparent);
+}
+.reconcile-panel {
+  margin: 14px 0 6px;
+  padding: 16px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--glass-highlight);
+}
+.reconcile-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+.reconcile-title {
+  font-size: 13px;
+  font-weight: 650;
+}
+.reconcile-verified {
+  color: rgb(var(--success-rgb));
+  font-size: 11px;
+}
+.reconcile-stats {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.reconcile-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 9px 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-card);
+}
+.reconcile-stat strong {
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+}
+.reconcile-stat span,
+.reconcile-unit,
+.reconcile-empty,
+.reconcile-truncated {
+  color: var(--color-fg-muted);
+  font-size: 11px;
+}
+.reconcile-totals {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+.reconcile-totals > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  border-left: 2px solid var(--color-border);
+}
+.reconcile-totals span {
+  color: var(--color-fg-muted);
+  font-size: 11px;
+}
+.reconcile-totals strong {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.reconcile-unit {
+  margin: 6px 0 12px;
+}
+.reconcile-details {
+  margin: 10px 0;
+  font-size: 12px;
+}
+.reconcile-details summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--color-fg-muted);
+}
+.reconcile-source {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 3px 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.reconcile-source small {
+  grid-column: 2;
+  color: var(--color-fg-faint);
+  overflow-wrap: anywhere;
+}
+.reconcile-source code,
+.reconcile-outputs code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.reconcile-outputs {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin: 12px 0 16px;
+  font-size: 12px;
+}
+.reconcile-outputs > span {
+  color: var(--color-fg-muted);
+  font-size: 11px;
+}
+.reconcile-subtitle {
+  margin: 14px 0 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.reconcile-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 11px;
+}
+.reconcile-table th,
+.reconcile-table td {
+  padding: 7px 6px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.reconcile-table th {
+  color: var(--color-fg-muted);
+  font-weight: 500;
+}
+.reconcile-table th:first-child {
+  width: 22%;
+}
+.reconcile-table th:nth-child(2) {
+  width: 18%;
+}
+.reconcile-table td[data-status="amount_mismatch"],
+.reconcile-table td[data-status="date_mismatch"],
+.reconcile-table td[data-status="duplicate_id"] {
+  color: rgb(var(--warning-rgb));
+}
+.reconcile-empty,
+.reconcile-truncated {
+  margin: 10px 0 0;
+}
+@media (max-width: 720px) {
+  .reconcile-stats {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .reconcile-totals {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* ---------- 4. 活动卡跟随收紧 ---------- */
 .home-hero .activity-card {
   margin-top: 16px;

@@ -223,13 +223,16 @@ func TestWebUI_InfoAndStatic(t *testing.T) {
 
 func TestTaskInfoSnapshotIsIndependent(t *testing.T) {
 	original := &taskInfo{
-		ID: "task-1", Status: types.GoalRunning,
+		ID: "task-1", Status: types.GoalRunning, Role: "finance_reconciler", RoleName: "财税对账专员",
 		Events: []sseEvent{newEvent("progress", map[string]any{"progress": 1})},
 		Cancel: func() {},
 	}
 	snapshot := original.snapshot()
 	if snapshot.Cancel != nil {
 		t.Fatal("快照不应暴露取消函数")
+	}
+	if snapshot.Role != "finance_reconciler" || snapshot.RoleName != "财税对账专员" {
+		t.Fatalf("快照丢失角色溯源：role=%q role_name=%q", snapshot.Role, snapshot.RoleName)
 	}
 	snapshot.Events[0] = newEvent("completed", map[string]any{"score": 100})
 	if original.Events[0].Type != "progress" {

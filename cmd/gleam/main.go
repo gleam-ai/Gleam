@@ -34,6 +34,7 @@ import (
 	"gleam/internal/server"
 	"gleam/internal/tools/desktop"
 	"gleam/internal/tools/file"
+	financetools "gleam/internal/tools/finance"
 	gittools "gleam/internal/tools/git"
 	"gleam/internal/tools/hardware"
 	imagetools "gleam/internal/tools/image"
@@ -294,6 +295,7 @@ func buildRuntime(configPath, workspace, dataDir string, mockLLM bool, mockScrip
 	reg := registry.New()
 	fileTools := file.New(wsRoots...)
 	fileTools.RegisterAll(reg)
+	financetools.New(wsRoots...).Register(reg)
 	jobs := shell.NewJobs()
 	shellTool := shell.NewWithRoots(time.Duration(cfg.Agent.StepTimeoutSecs)*time.Second, wsRoots...)
 	shellTool.Jobs = jobs
