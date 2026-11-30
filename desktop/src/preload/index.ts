@@ -22,6 +22,17 @@ contextBridge.exposeInMainWorld('gleamDesktop', {
   openExternal: (url: string): Promise<boolean> =>
     ipcRenderer.invoke('desktop:openExternal', url),
   capture: (): Promise<string> => ipcRenderer.invoke('desktop:capture'),
+  computerUse: {
+    screenshot: (): Promise<unknown> =>
+      ipcRenderer.invoke('computer-use:screenshot'),
+    click: (x: number, y: number): Promise<unknown> =>
+      ipcRenderer.invoke('computer-use:click', { x, y }),
+    type: (text: string): Promise<unknown> =>
+      ipcRenderer.invoke('computer-use:type', { text }),
+    openApp: (appName: string): Promise<unknown> =>
+      ipcRenderer.invoke('computer-use:open_app', { app_name: appName }),
+    health: (): Promise<unknown> => ipcRenderer.invoke('computer-use:health'),
+  },
   newWindow: (): Promise<void> => ipcRenderer.invoke('desktop:newWindow'),
   showOpenDialog: (options: Electron.OpenDialogOptions): Promise<string[]> =>
     ipcRenderer.invoke('desktop:showOpenDialog', options),

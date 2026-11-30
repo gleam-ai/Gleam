@@ -663,8 +663,7 @@ func (s *Server) handleToolCall(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "需要 name")
 		return
 	}
-	call, err := s.Agent.DirectToolCall(r.Context(), body.Name, body.Args, func(req types.ApprovalRequest) types.ApprovalResponse {
-		req.RequestID = body.RequestID
+	call, err := s.Agent.DirectToolCall(agent.WithRequestID(r.Context(), body.RequestID), body.Name, body.Args, func(req types.ApprovalRequest) types.ApprovalResponse {
 		return s.onApprovalContext(r.Context(), req)
 	})
 	if err != nil {

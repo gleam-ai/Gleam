@@ -4,7 +4,13 @@ import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { systemLang } from './locale';
 import { APP_ORIGIN, installAppProtocol, registerAppScheme } from './protocol';
-import { hardenContents, hardenSession, installIpc } from './security';
+import {
+  guardAppFrame,
+  hardenContents,
+  hardenSession,
+  installIpc,
+} from './security';
+import { installComputerUse } from '../computer_use/main';
 import { Sidecar, type SidecarSpec } from './sidecar';
 import { createMainWindow } from './window';
 import { installGlobalShortcut } from './shortcut';
@@ -139,11 +145,12 @@ function run(): void {
         void extra.loadURL(`${APP_ORIGIN}/`);
       },
     );
-    installAppProtocol(() =>
-      sidecar?.ready
+    const upstream = () =>
+      sidecar?.running && sidecar.ready
         ? { addr: sidecar.ready.addr, token: sidecar.token }
-        : null,
-    );
+        : null;
+    installComputerUse(guardAppFrame, upstream);
+    installAppProtocol(upstream);
 
     const spec = sidecarSpec();
     if (!existsSync(spec.bin)) {

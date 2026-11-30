@@ -113,10 +113,13 @@ type Decision struct {
 type AuditEntry struct {
 	Time        time.Time `json:"time"`
 	Tool        string    `json:"tool"`
+	RequestID   string    `json:"request_id,omitempty"`
 	Risk        string    `json:"risk"`
 	Action      string    `json:"action"`
 	Reason      string    `json:"reason"`
 	Detail      string    `json:"detail,omitempty"`
+	Result      string    `json:"result,omitempty"`
+	ElapsedMS   int64     `json:"elapsed_ms,omitempty"`
 	Egress      string    `json:"egress,omitempty"`
 	EgressBytes int       `json:"egress_bytes,omitempty"`
 }

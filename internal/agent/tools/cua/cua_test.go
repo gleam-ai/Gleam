@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -36,6 +37,46 @@ func TestComputerUse_ToolContract(t *testing.T) {
 	}
 	if err := toolutil.ValidateArgs(cu, map[string]any{}); err == nil {
 		t.Error("缺 action 应报错")
+	}
+}
+
+func TestComputerUse_Health(t *testing.T) {
+	t.Setenv("PATH", "")
+	for _, tc := range []struct {
+		mode      string
+		available bool
+		mock      bool
+	}{
+		{mode: "mock", mock: true},
+		{mode: "direct"},
+		{mode: "mcp"},
+		{mode: "powershell", available: runtime.GOOS == "windows"},
+		{mode: "unknown"},
+	} {
+		t.Run(tc.mode, func(t *testing.T) {
+			cu := newTestCUA(tc.mode, nil)
+			health := cu.Health()
+			if health["available"] != tc.available || health["mock"] != tc.mock {
+				t.Fatalf("health = %v, want available=%v mock=%v", health, tc.available, tc.mock)
+			}
+			if tc.mode == "unknown" && health["mode"] != "unavailable" {
+				t.Errorf("unknown backend mode = %v, want unavailable", health["mode"])
+			}
+		})
+	}
+}
+
+func TestComputerUse_HealthDistinguishesConfiguredFromAvailable(t *testing.T) {
+	direct := newTestCUA("direct", func(context.Context, string, []string) ([]byte, error) {
+		return nil, nil
+	})
+	if health := direct.Health(); health["available"] != true {
+		t.Fatalf("direct backend with runner = %v, want available", health)
+	}
+	mcp := newTestCUA("mcp", nil)
+	health := mcp.Health()
+	if health["available"] != false || health["configured"] != true {
+		t.Fatalf("MCP health = %v, want configured but unverified", health)
 	}
 }
 

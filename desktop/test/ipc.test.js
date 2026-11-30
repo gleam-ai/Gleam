@@ -28,9 +28,23 @@ const COMPUTER_USE_SERVER = path.join(
   'computer_use',
   'server.ts',
 );
+const IPC_CONTRACT = require('../src/main/ipc-channels.json');
 const APP_URL = 'app://gleam/';
-const MAIN_SOURCES = ['security.ts', 'updater.ts', 'tray.ts'];
+const MAIN_SOURCES = [
+  'security.ts',
+  'updater.ts',
+  'tray.ts',
+  '../computer_use/main.ts',
+];
 const HANDLE_RE = /ipcMain\.handle\(\s*'([^']+)'/g;
+const EVENT_RE = /(?:webContents\.send|ipcRenderer\.on)\(\s*'([^']+)'/g;
+
+function jsonResponse(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
+}
 
 function readMain(name) {
   return fs.readFileSync(path.join(MAIN, name), 'utf8');
@@ -40,9 +54,28 @@ function literalChannels(text) {
   return [...text.matchAll(HANDLE_RE)].map((m) => m[1]);
 }
 
-function createMainHarness({ shellOpen = async () => undefined } = {}) {
+function createMainHarness({
+  shellOpen = async () => undefined,
+  upstream = { addr: '127.0.0.1:4321', token: 'secret-token' },
+  fetchImpl = async (url) => {
+    if (url.endsWith('/api/tools')) {
+      return jsonResponse({
+        tools: [
+          {
+            name: 'computer_use',
+            health: { available: true, mode: 'powershell', mock: false },
+          },
+        ],
+      });
+    }
+    return jsonResponse({
+      name: 'computer_use',
+      output: { action: 'click', mode: 'powershell', executed: true },
+    });
+  },
+} = {}) {
   const handlers = new Map();
-  const calls = { shell: [], openDialog: [] };
+  const calls = { shell: [], openDialog: [], fetch: [] };
   const win = {
     isMaximized: () => false,
     isFullScreen: () => false,
@@ -114,7 +147,12 @@ function createMainHarness({ shellOpen = async () => undefined } = {}) {
     },
     systemPreferences: { askForMediaAccess: async () => true },
     globalShortcut: { register: () => true, unregister: () => {} },
-    net: {},
+    net: {
+      fetch: async (url, init) => {
+        calls.fetch.push({ url, init });
+        return fetchImpl(url, init);
+      },
+    },
     protocol: {},
   };
 
@@ -126,6 +164,10 @@ function createMainHarness({ shellOpen = async () => undefined } = {}) {
     () => ({ sidecarVersion: '0.0.39' }),
     () => {},
   );
+  loadTsModule(COMPUTER_USE_MAIN, {
+    electron,
+    reset: [COMPUTER_USE_SERVER],
+  }).installComputerUse(security.guardAppFrame, () => upstream);
   security.hardenContents(wc);
   security.hardenSession(session);
 
@@ -196,6 +238,11 @@ async function exerciseEveryPreloadApi(api) {
   await api.onWindowState(() => {});
   await api.openExternal('https://example.com');
   await api.capture();
+  await api.computerUse.screenshot();
+  await api.computerUse.click(1, 2);
+  await api.computerUse.type('hello');
+  await api.computerUse.openApp('notepad');
+  await api.computerUse.health();
   await api.newWindow();
   await api.showOpenDialog({});
   await api.globalShortcut('get');
@@ -208,32 +255,61 @@ async function exerciseEveryPreloadApi(api) {
   await api.tray.onAction(() => {});
 }
 
-test('IPC_CHANNELS owns every desktop:* handler exactly once', () => {
+test('IPC golden fixture owns every handler and event exactly once', () => {
   const { security } = createMainHarness();
+  const expectedInvoke = IPC_CONTRACT.filter((e) => e.direction === 'invoke')
+    .map((e) => e.channel)
+    .sort();
+  const expectedEvents = IPC_CONTRACT.filter((e) => e.direction === 'event')
+    .map((e) => e.channel)
+    .sort();
   const handled = MAIN_SOURCES.flatMap((name) =>
     literalChannels(readMain(name)),
   );
+  const emitted = MAIN_SOURCES.flatMap((name) => [
+    ...readMain(name).matchAll(EVENT_RE),
+  ]).map((match) => match[1]);
+
+  assert.equal(IPC_CONTRACT.length, 23);
+  assert.equal(new Set(IPC_CONTRACT.map((e) => e.channel)).size, 23);
+  for (const entry of IPC_CONTRACT) {
+    for (const field of [
+      'owner',
+      'executor',
+      'senderPolicy',
+      'permission',
+      'audit',
+    ]) {
+      assert.notEqual(entry[field], undefined, `${entry.channel}: ${field}`);
+    }
+  }
   assert.equal(
     new Set(handled).size,
     handled.length,
     'a channel must not be registered twice',
   );
-  assert.deepEqual(handled.sort(), [...security.IPC_CHANNELS].sort());
+  assert.deepEqual(handled.sort(), expectedInvoke);
+  assert.deepEqual([...new Set(emitted)].sort(), expectedEvents);
+  assert.deepEqual([...security.IPC_CHANNELS].sort(), expectedInvoke);
+  assert.deepEqual([...security.IPC_EVENTS].sort(), expectedEvents);
 });
 
 test('every preload invoke channel and event belongs to the declared contract', async () => {
-  const { security } = createMainHarness();
   const { bridge, invoked, listened } = createPreloadHarness();
   assert.ok(bridge.gleamDesktop, 'preload must expose gleamDesktop');
   await exerciseEveryPreloadApi(bridge.gleamDesktop);
 
   assert.deepEqual(
     [...new Set(invoked.map((i) => i.channel))].sort(),
-    [...security.IPC_CHANNELS].sort(),
+    IPC_CONTRACT.filter((e) => e.direction === 'invoke')
+      .map((e) => e.channel)
+      .sort(),
   );
   assert.deepEqual(
     [...new Set(listened)].sort(),
-    [...security.IPC_EVENTS].sort(),
+    IPC_CONTRACT.filter((e) => e.direction === 'event')
+      .map((e) => e.channel)
+      .sort(),
   );
 });
 
@@ -426,104 +502,116 @@ test('other guarded channels stay reachable and reject unknown actions', async (
   ]);
 });
 
-// The computer-use module is not wired yet (pinned below), but its handlers
-// must already be honest. With no backend an action fails, and the dry-run
-// backend flags every result. The server used to fall back to the dry run on
-// its own and answer success for a click that never happened.
-function createComputerUseHarness(env) {
-  const handlers = new Map();
-  loadTsModule(COMPUTER_USE_MAIN, {
-    electron: {
-      ipcMain: { handle: (channel, fn) => handlers.set(channel, fn) },
-    },
-    env: {
-      CUA_BINARY: path.join(os.tmpdir(), 'no-such-cua-binary'),
-      ...env,
-    },
-    reset: [COMPUTER_USE_SERVER],
-  });
-  return {
-    invoke: (channel, args) => handlers.get(channel)({}, args),
-    channels: () => [...handlers.keys()].sort(),
-  };
-}
+test('computer-use actions execute through the token-gated runtime API', async () => {
+  const main = createMainHarness();
+  const cases = [
+    ['computer-use:screenshot', undefined, { action: 'screenshot' }],
+    ['computer-use:click', { x: 10, y: 20 }, { action: 'click', x: 10, y: 20 }],
+    [
+      'computer-use:type',
+      { text: 'hello' },
+      { action: 'type_text', text: 'hello' },
+    ],
+    [
+      'computer-use:open_app',
+      { app_name: 'notepad' },
+      { action: 'open_app', app_name: 'notepad' },
+    ],
+  ];
+  for (const [channel, args, expected] of cases) {
+    const result = await main.invoke(channel, args);
+    assert.equal(result.success, true, channel);
+    assert.equal(result.executed, true, channel);
+    const request = main.calls.fetch.at(-1);
+    assert.equal(request.url, 'http://127.0.0.1:4321/api/tools/call');
+    assert.equal(request.init.method, 'POST');
+    assert.equal(request.init.headers['X-Gleam-Token'], 'secret-token');
+    const body = JSON.parse(request.init.body);
+    assert.equal(body.name, 'computer_use');
+    assert.deepEqual(body.args, expected);
+    assert.equal(typeof body.request_id, 'string');
+  }
+});
 
-test('computer-use: with no backend, actions fail instead of faking success', async () => {
-  const cu = createComputerUseHarness({ GLEAM_CUA_MODE: '' });
-  assert.deepEqual(cu.invoke('computer-use:health'), {
-    available: false,
-    mode: 'unavailable',
+test('computer-use health comes from the runtime without executing an action', async () => {
+  const main = createMainHarness();
+  assert.deepEqual(await main.invoke('computer-use:health'), {
+    available: true,
+    mode: 'powershell',
     mock: false,
   });
+  assert.equal(main.calls.fetch.length, 1);
+  assert.equal(main.calls.fetch[0].url, 'http://127.0.0.1:4321/api/tools');
+});
+
+test('computer-use is unavailable when the runtime is stopped', async () => {
+  const main = createMainHarness({ upstream: null });
+  const health = await main.invoke('computer-use:health');
+  assert.equal(health.available, false);
+  assert.equal(health.mode, 'unavailable');
+  assert.equal(health.mock, false);
+  assert.match(health.reason, /backend is not running/);
   for (const [channel, args] of [
     ['computer-use:screenshot', undefined],
-    ['computer-use:click', { x: 10, y: 20 }],
+    ['computer-use:click', { x: 1, y: 2 }],
     ['computer-use:type', { text: 'hello' }],
     ['computer-use:open_app', { app_name: 'notepad' }],
   ]) {
-    const result = await cu.invoke(channel, args);
+    const result = await main.invoke(channel, args);
     assert.equal(result.success, false, channel);
     assert.equal(result.unavailable, true, channel);
-    assert.match(result.error, /no computer-use backend/);
   }
+  assert.equal(main.calls.fetch.length, 0);
 });
 
-test('computer-use: the dry-run backend is opt-in and flags every result', async () => {
-  const cu = createComputerUseHarness({ GLEAM_CUA_MODE: 'mock' });
-  assert.deepEqual(cu.invoke('computer-use:health'), {
-    available: false,
-    mode: 'mock',
-    mock: true,
+test('computer-use never reports deferred mock actions as success', async () => {
+  const main = createMainHarness({
+    fetchImpl: async () =>
+      jsonResponse({
+        name: 'computer_use',
+        output: { action: 'click', mode: 'mock', executed: false },
+      }),
   });
-  const shot = await cu.invoke('computer-use:screenshot');
-  assert.equal(shot.success, true);
-  assert.equal(shot.mock, true);
-  assert.equal(typeof shot.data, 'string');
-  assert.equal(
-    (await cu.invoke('computer-use:click', { x: 1, y: 2 })).mock,
-    true,
-  );
+  const result = await main.invoke('computer-use:click', { x: 1, y: 2 });
+  assert.equal(result.success, false);
+  assert.equal(result.unavailable, true);
 });
 
-test('computer-use: invalid arguments never reach a backend', async () => {
-  const cu = createComputerUseHarness({ GLEAM_CUA_MODE: 'mock' });
+test('computer-use invalid arguments never reach the runtime', async () => {
+  const main = createMainHarness();
   const bad = [
-    ['computer-use:click', { x: Number.NaN, y: 2 }, /finite numbers/],
-    ['computer-use:type', { text: 42 }, /text must be a string/],
+    ['computer-use:click', { x: Number.NaN, y: 2 }, /non-negative integers/],
+    ['computer-use:click', { x: 1.5, y: 2 }, /non-negative integers/],
+    ['computer-use:type', { text: 42 }, /non-empty string/],
     ['computer-use:open_app', { app_name: '  ' }, /non-empty string/],
   ];
   for (const [channel, args, pattern] of bad) {
-    const result = await cu.invoke(channel, args);
+    const result = await main.invoke(channel, args);
     assert.equal(result.success, false, channel);
-    assert.equal(result.mock, undefined, channel);
     assert.match(result.error, pattern);
   }
+  assert.equal(main.calls.fetch.length, 0);
 });
 
-// Known gap, pinned so a future wiring change cannot silently pass. The
-// computer-use module is compiled into dist/ but neither imported by the
-// main entry nor exposed by the main preload, so its channels have no owner.
-// Its handlers also skip guard(), so wiring them in as-is would let any frame
-// drive the desktop.
-test('computer-use:* channels are compiled but not wired into the main entry', () => {
-  const entry = readMain('index.ts');
-  const channels = literalChannels(
-    fs.readFileSync(COMPUTER_USE_MAIN, 'utf8'),
-  ).sort();
-  assert.deepEqual(channels, [
-    'computer-use:click',
-    'computer-use:health',
-    'computer-use:open_app',
-    'computer-use:screenshot',
-    'computer-use:type',
-  ]);
-  assert.equal(/from ['"]\.\/computer_use/.test(entry), false);
-  assert.equal(/require\(['"]\.\/computer_use/.test(entry), false);
+test('every computer-use channel rejects non-app frames before execution', async () => {
+  const main = createMainHarness();
+  const foreign = {
+    senderFrame: { parent: null, url: 'https://evil.example/' },
+    sender: main.wc,
+  };
+  for (const channel of IPC_CONTRACT.filter((entry) =>
+    entry.channel.startsWith('computer-use:'),
+  ).map((entry) => entry.channel)) {
+    await assert.rejects(async () => {
+      await main.invokeFrom(channel, foreign, { x: 1, y: 2, text: 'x' });
+    }, /forbidden/);
+  }
+  assert.equal(main.calls.fetch.length, 0);
 });
 
-// Keep-or-remove was decided on 2026-11-25: computer-use:* stays. The pin
-// above stays in place; it fails the moment the module is wired, which is the
-// reminder to bring the channels into the contract in the very same change.
-test.todo(
-  'register computer-use:* in the main entry behind guard() and add them to the IPC contract',
-);
+test('computer-use is wired into the main entry and preload bridge', () => {
+  assert.match(readMain('index.ts'), /installComputerUse\(guardAppFrame/);
+  const preload = fs.readFileSync(PRELOAD, 'utf8');
+  assert.match(preload, /computerUse:/);
+  assert.doesNotMatch(preload, /require\(['"]\.\.\/computer_use/);
+});

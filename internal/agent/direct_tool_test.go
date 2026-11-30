@@ -11,12 +11,95 @@ import (
 	"testing"
 	"time"
 
+	"gleam/internal/agent/tools/cua"
 	"gleam/internal/harness/registry"
 	"gleam/internal/harness/safety"
 	"gleam/internal/tools/file"
 	"gleam/internal/tools/toolutil"
 	"gleam/pkg/types"
 )
+
+func TestToolList_IncludesComputerUseHealth(t *testing.T) {
+	reg := registry.New()
+	reg.MustRegister(cua.NewComputerUse())
+	a := &Agent{Reg: reg, Gate: safety.New("auto", nil, nil, nil, time.Second)}
+	for _, tool := range a.ToolList() {
+		if tool["name"] != "computer_use" {
+			continue
+		}
+		health, ok := tool["health"].(map[string]any)
+		if !ok {
+			t.Fatalf("computer_use health = %T, want object", tool["health"])
+		}
+		if _, ok := health["available"].(bool); !ok {
+			t.Fatalf("health.available = %T, want bool", health["available"])
+		}
+		if _, ok := health["mock"].(bool); !ok {
+			t.Fatalf("health.mock = %T, want bool", health["mock"])
+		}
+		return
+	}
+	t.Fatal("computer_use missing from tool list")
+}
+
+func TestDirectToolCall_CancellationDuringExecutionIsNotSuccess(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		err  error
+	}{
+		{name: "ignored_by_tool"},
+		{name: "returned_as_error", err: errors.New("tool stopped")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			reg := registry.New()
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			reg.MustRegister(&funcTool{
+				name: "probe.read", perm: types.PermissionReadOnly,
+				fn: func(context.Context, map[string]any) (any, error) {
+					cancel()
+					return nil, tc.err
+				},
+			})
+			gate := safety.New("auto", nil, nil, nil, time.Second)
+			a := &Agent{Reg: reg, Gate: gate, FileTools: file.New(t.TempDir())}
+			_, err := a.DirectToolCall(ctx, "probe.read", nil, func(types.ApprovalRequest) types.ApprovalResponse {
+				t.Fatal("read-only call should not request approval")
+				return types.ApprovalResponse{}
+			})
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("error = %v, want context.Canceled", err)
+			}
+			entries := gate.RecentAudit(10)
+			if len(entries) != 2 || entries[0].Action != "completed" || entries[0].Result != "cancelled" || entries[1].Action != "auto" || entries[0].RequestID != entries[1].RequestID {
+				t.Fatalf("cancelled execution audited incorrectly: %+v", entries)
+			}
+		})
+	}
+}
+
+func TestDirectToolCall_RequestIDLinksApprovalAndAudit(t *testing.T) {
+	work := t.TempDir()
+	reg := registry.New()
+	ft := file.New(work)
+	ft.RegisterAll(reg)
+	gate := safety.New("interactive", nil, nil, []string{work}, time.Second)
+	a := &Agent{Reg: reg, Gate: gate, FileTools: ft}
+	ctx := WithRequestID(context.Background(), "request-from-renderer")
+	_, err := a.DirectToolCall(ctx, "file.write", map[string]any{"path": "out.txt", "content": "ok"}, func(req types.ApprovalRequest) types.ApprovalResponse {
+		if req.RequestID != "request-from-renderer" {
+			t.Fatalf("approval request_id = %q", req.RequestID)
+		}
+		return types.ApprovalResponse{Approved: true}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	entries := gate.RecentAudit(10)
+	if len(entries) != 2 || entries[0].RequestID != "request-from-renderer" || entries[1].RequestID != "request-from-renderer" {
+		t.Fatalf("audit request_id not correlated: %+v", entries)
+	}
+}
 
 func TestDirectToolCall_FreezesRootsAndShowsArgs(t *testing.T) {
 	workA, workB := t.TempDir(), t.TempDir()
@@ -101,12 +184,34 @@ func TestDirectToolCall_AuditsDecisionWithoutContent(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, entries := range [][]safety.AuditEntry{gate.RecentAudit(10), persisted} {
-				if len(entries) != 1 {
-					t.Fatalf("audit entries = %v, want one decision", entries)
+				wantCount := 1
+				if tc.action == "auto" || tc.action == "approved" {
+					wantCount = 2
 				}
-				e := entries[0]
-				if e.Tool != "file.write" || e.Risk != "medium" || e.Action != tc.action || e.Reason == "" || e.Time.IsZero() {
+				if len(entries) != wantCount {
+					t.Fatalf("audit entries = %v, want %d", entries, wantCount)
+				}
+				decisionIndex := -1
+				for i, e := range entries {
+					if e.Action == tc.action {
+						decisionIndex = i
+						break
+					}
+				}
+				if decisionIndex < 0 {
+					t.Fatalf("missing %q decision: %+v", tc.action, entries)
+				}
+				e := entries[decisionIndex]
+				if e.Tool != "file.write" || e.Risk != "medium" || e.Reason == "" || e.Time.IsZero() || e.RequestID == "" {
 					t.Errorf("unexpected audit decision: %+v", e)
+				}
+				if wantCount == 2 {
+					done := entries[1-decisionIndex]
+					if done.Action != "completed" || done.Result != "success" || done.RequestID != e.RequestID {
+						t.Errorf("missing correlated completion: %+v", entries)
+					}
+				} else if e.Result != "denied" && e.Result != "cancelled" {
+					t.Errorf("terminal result = %q, want denied or cancelled", e.Result)
 				}
 				encoded, err := json.Marshal(e)
 				if err != nil {
@@ -198,8 +303,8 @@ func TestDirectToolCall_ExactGrantAuditedBeforeExecution(t *testing.T) {
 	if !errors.Is(err, executionErr) {
 		t.Fatalf("tool error lost: %v", err)
 	}
-	if entries := gate.RecentAudit(10); len(entries) != 1 || entries[0].Action != "approved" {
-		t.Fatalf("tool failure lost or duplicated the approval decision: %+v", entries)
+	if entries := gate.RecentAudit(10); len(entries) != 2 || entries[0].Action != "completed" || entries[0].Result != "failed" || entries[1].Action != "approved" || entries[0].RequestID != entries[1].RequestID {
+		t.Fatalf("tool failure completion missing or duplicated the approval decision: %+v", entries)
 	}
 }
 
@@ -217,8 +322,8 @@ func TestDirectToolCall_ReadOnlyIsAudited(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if entries := gate.RecentAudit(10); len(entries) != 1 || entries[0].Action != "auto" || entries[0].Risk != "low" {
-		t.Fatalf("read-only call missing from audit: %+v", entries)
+	if entries := gate.RecentAudit(10); len(entries) != 2 || entries[0].Action != "completed" || entries[0].Result != "success" || entries[1].Action != "auto" || entries[1].Risk != "low" || entries[0].RequestID != entries[1].RequestID {
+		t.Fatalf("read-only call missing decision or completion: %+v", entries)
 	}
 }
 
@@ -252,7 +357,7 @@ func TestDirectToolCall_CancelledCallDoesNotWrite(t *testing.T) {
 				t.Errorf("cancelled call wrote a file: %v", err)
 			}
 			entries := gate.RecentAudit(10)
-			if len(entries) != 1 || entries[0].Action != "cancelled" {
+			if len(entries) != 1 || entries[0].Action != "cancelled" || entries[0].Result != "cancelled" {
 				t.Errorf("cancellation not audited: %+v", entries)
 			}
 		})
@@ -307,8 +412,8 @@ func TestDirectToolCall_CancelledAfterDecisionCheckDoesNotWrite(t *testing.T) {
 				action = "approved"
 			}
 			entries, err := safety.LoadAuditLog(logPath, 0)
-			if err != nil || len(entries) != 1 || entries[0].Action != action {
-				t.Errorf("decision should persist even when execution is cancelled: %+v, %v", entries, err)
+			if err != nil || len(entries) != 2 || entries[0].Action != "completed" || entries[0].Result != "cancelled" || entries[1].Action != action || entries[0].RequestID != entries[1].RequestID {
+				t.Errorf("decision and cancellation completion should persist: %+v, %v", entries, err)
 			}
 		})
 	}
