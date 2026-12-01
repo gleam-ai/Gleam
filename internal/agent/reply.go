@@ -43,7 +43,7 @@ func (e *Executor) composeReply(ctx context.Context, args map[string]any) map[st
 	// Trim here so the contract does not depend on the implementation: a
 	// reply of whitespace must never replace a draft that has content.
 	composed = strings.TrimSpace(composed)
-	if err != nil || composed == "" {
+	if err != nil || composed == "" || hasRefs(composed) {
 		return args
 	}
 	out := make(map[string]any, len(args))

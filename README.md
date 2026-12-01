@@ -31,7 +31,7 @@ Built from scratch in Go with **zero third-party dependencies**, the core is a s
 - **Verifiable UI results**: totals, source hashes, output paths, and a preview of every difference category come from tool output, not model narration
 - **Safer file handling**: workspace-bound paths, symlink/hardlink alias rejection, formula-cell escaping, unique atomic outputs, and read-only source files
 - **Role traceability**: expert identity is retained from quick start through task cards and archives; 44 built-in tools and 8 expert roles
-- **Evidence-safe replies**: misplaced dependencies are normalized, whole-object references become composable text, malformed markers cannot hide later references, and unresolved reply references can never count as success
+- **Evidence-safe replies**: misplaced dependencies are normalized, whole-object references become composable text, malformed markers cannot hide later references, composer outputs with unresolved references fall back to interpolated evidence, and unresolved final replies can never count as success
 - **Unambiguous reconciliation totals**: machine-readable `difference_formula` keeps tool output, model replies, and the desktop result card aligned on “right minus left”
 
 v0.0.43 unified the desktop IPC contract, moved computer-use execution into the Go runtime, made capability health honest, and completed the direct-call audit trail. Earlier releases (v0.0.27–v0.0.42) are documented in [CHANGELOG.md](CHANGELOG.md); per-version release notes and publishing guides are archived under [docs/releases/](docs/releases/).
