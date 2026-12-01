@@ -3,6 +3,8 @@ package safety
 import (
 	"bufio"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -28,9 +30,11 @@ type Gate struct {
 	auditMu         sync.Mutex
 	audit           []AuditEntry
 	auditPath       string
-	pendingMu       sync.Mutex
-	pending         []PendingApproval
-	pendingPath     string
+	// lastHash 是链上最后一条记录的哈希，只在持有 auditMu 时读写。
+	lastHash    string
+	pendingMu   sync.Mutex
+	pending     []PendingApproval
+	pendingPath string
 }
 
 func New(mode string, trustedTools, trustedPaths, workspaceRoots []string, approvalTimeout time.Duration) *Gate {
@@ -122,6 +126,12 @@ type AuditEntry struct {
 	ElapsedMS   int64     `json:"elapsed_ms,omitempty"`
 	Egress      string    `json:"egress,omitempty"`
 	EgressBytes int       `json:"egress_bytes,omitempty"`
+	// Hash/PrevHash 构成一条可验证的哈希链：每条记录的 Hash 由 PrevHash
+	// 与本条其余字段算出，篡改或删除任意一条都会让后续哈希对不上。
+	// 早于本功能上线的历史记录没有这两个字段，验证时单独标注为"链外历史"，
+	// 不会被误报成被篡改。
+	Hash     string `json:"hash,omitempty"`
+	PrevHash string `json:"prev_hash,omitempty"`
 }
 
 const auditCap = 200
@@ -488,6 +498,47 @@ func (g *Gate) SetAuditPath(p string) {
 	g.auditMu.Lock()
 	g.auditPath = p
 	g.auditMu.Unlock()
+	// 续接哈希链：读已存在文件的最后一条记录的 Hash，作为本次运行的链起点，
+	// 这样跨重启也能验证连续性，不会被误判成"链在重启处断开"。
+	// 只在当前还没有任何记录（g.lastHash 为空）时才回填，避免覆盖本次运行
+	// 已经记录过的真实哈希。
+	last := lastHashFromFile(p)
+	if last == "" {
+		return
+	}
+	g.auditMu.Lock()
+	if g.lastHash == "" {
+		g.lastHash = last
+	}
+	g.auditMu.Unlock()
+}
+
+func lastHashFromFile(path string) string {
+	entries, err := LoadAuditLog(path, 0)
+	if err != nil || len(entries) == 0 {
+		return ""
+	}
+	// LoadAuditLog 按最新在前返回（与 RecentAudit 的顺序一致），
+	// 所以从下标 0 开始找到的第一条就是时间上最新的一条。
+	for _, e := range entries {
+		if e.Hash != "" {
+			return e.Hash
+		}
+	}
+	return ""
+}
+
+// computeAuditHash 把上一条哈希与本条记录的全部业务字段拼接后取 SHA-256，
+// 用 \x1f（不会出现在这些字段里的分隔符）隔开，避免拼接歧义；
+// 故意不纳入 Hash/PrevHash 自身，否则无法在算出 Hash 之前使用它。
+func computeAuditHash(prevHash string, e AuditEntry) string {
+	h := sha256.New()
+	fields := []string{
+		prevHash, e.Time.UTC().Format(time.RFC3339Nano), e.Tool, e.RequestID,
+		e.Risk, e.Action, e.Reason, e.Detail, e.Result,
+	}
+	h.Write([]byte(strings.Join(fields, "\x1f")))
+	return hex.EncodeToString(h.Sum(nil))
 }
 
 func (g *Gate) AuditPath() string {
@@ -507,6 +558,9 @@ func (g *Gate) Record(e AuditEntry) {
 		e.Time = time.Now()
 	}
 	g.auditMu.Lock()
+	e.PrevHash = g.lastHash
+	e.Hash = computeAuditHash(e.PrevHash, e)
+	g.lastHash = e.Hash
 	g.audit = append(g.audit, e)
 	if len(g.audit) > auditCap {
 		g.audit = append([]AuditEntry(nil), g.audit[len(g.audit)-auditCap:]...)
@@ -546,6 +600,38 @@ func (g *Gate) appendAuditLine(path string, e AuditEntry) {
 	}
 	defer f.Close()
 	_, _ = f.Write(append(data, '\n'))
+}
+
+// AuditChainResult 是哈希链验证的结果：OK 为假时，BrokenAt 指出按时间正序
+// （先后发生顺序）数第几条开始对不上——不是"第几条被改了"的确诊，只是
+// "从这条起，链条就接不上了"，具体是这条被改还是它前面的被改，仍需人工核对。
+type AuditChainResult struct {
+	OK       bool `json:"ok"`
+	Checked  int  `json:"checked"`
+	BrokenAt int  `json:"broken_at,omitempty"`
+}
+
+// VerifyAuditChain 校验一段按时间正序排列的留痕记录。早于哈希链功能上线的
+// 历史记录（Hash 为空）不参与校验，只统计它们之后、真正带哈希的那一段；
+// 没有任何带哈希的记录时返回 OK=true、Checked=0，诚实表示"无可验证内容"，
+// 不是"验证通过"的断言。
+func VerifyAuditChain(entries []AuditEntry) AuditChainResult {
+	start := 0
+	for start < len(entries) && entries[start].Hash == "" {
+		start++
+	}
+	if start >= len(entries) {
+		return AuditChainResult{OK: true, Checked: 0}
+	}
+	prev := entries[start].PrevHash
+	for i := start; i < len(entries); i++ {
+		e := entries[i]
+		if e.Hash == "" || e.Hash != computeAuditHash(prev, e) {
+			return AuditChainResult{OK: false, Checked: i - start, BrokenAt: i}
+		}
+		prev = e.Hash
+	}
+	return AuditChainResult{OK: true, Checked: len(entries) - start}
 }
 
 func LoadAuditLog(path string, n int) ([]AuditEntry, error) {

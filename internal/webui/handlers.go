@@ -114,6 +114,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/go-status", s.handleGoStatusSet)
 
 	mux.HandleFunc("GET /api/security/audit", s.handleSecurityAudit)
+	mux.HandleFunc("GET /api/security/audit/verify", s.handleSecurityAuditVerify)
 
 	mux.HandleFunc("GET /api/connections", s.handleConnections)
 
