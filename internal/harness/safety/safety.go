@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sort"
@@ -43,9 +44,16 @@ type Gate struct {
 	// 程度不同：前者只是极小概率在硬件断电时丢失这一条，正常重启能看到
 	// 它；后者是这条记录从未进入文件，必须阻止哈希链往前走。
 	lastSyncWarning error
-	pendingMu       sync.Mutex
-	pending         []PendingApproval
-	pendingPath     string
+	// pendingRecovery/pendingRecoveryOffset 记录一次失败追加等待修复的
+	// 状态：pendingRecoveryOffset 是尝试写入前观察到的文件大小（截断点），
+	// pendingRecovery 是没能确认落盘的那条记录本身。非 nil 时代表审计
+	// 文件处于"待修复"，下一次 Record 调用会先尝试修复它——截断回这个
+	// 边界、整条重写——修复不成功就不让新记录越过这个缺口继续推进哈希链。
+	pendingRecovery       *AuditEntry
+	pendingRecoveryOffset int64
+	pendingMu             sync.Mutex
+	pending               []PendingApproval
+	pendingPath           string
 }
 
 func New(mode string, trustedTools, trustedPaths, workspaceRoots []string, approvalTimeout time.Duration) *Gate {
@@ -589,22 +597,49 @@ func (g *Gate) Record(e AuditEntry) {
 	g.auditMu.Lock()
 	defer g.auditMu.Unlock()
 
+	path := g.auditPath
+	if path != "" && g.pendingRecovery != nil {
+		// 上一次追加失败、还没被确认落盘：在接受任何新记录之前先尝试
+		// 修复它——截断回那次尝试之前的文件边界（撤销可能写入的半截
+		// 内容），再整条重写一次。只有修复成功，哈希链才重新接受新
+		// 记录；否则新记录会越过一个未修复的缺口继续往前推，让磁盘
+		// 文件和哈希链永久对不上。
+		if err := recoverFailedAppendLocked(path, g.pendingRecoveryOffset, *g.pendingRecovery); err != nil {
+			g.lastAppendErr = err
+			g.failedAppends = append(g.failedAppends, e)
+			if len(g.failedAppends) > auditCap {
+				g.failedAppends = append([]AuditEntry(nil), g.failedAppends[len(g.failedAppends)-auditCap:]...)
+			}
+			return
+		}
+		recovered := *g.pendingRecovery
+		g.pendingRecovery = nil
+		g.lastHash = recovered.Hash
+		g.audit = append(g.audit, recovered)
+		if len(g.audit) > auditCap {
+			g.audit = append([]AuditEntry(nil), g.audit[len(g.audit)-auditCap:]...)
+		}
+	}
+
 	prev := g.lastHash
 	e.PrevHash = prev
 	e.Hash = computeAuditHash(prev, e)
 
-	if path := g.auditPath; path != "" {
+	if path != "" {
 		// 哈希顺序必须和落盘顺序一致：在释放锁之前完成写入，不能先算完
 		// 哈希就放开锁——否则两个并发的 Record 调用可能按 A、B 顺序算出
 		// 哈希，却按 B、A 顺序写入文件，让哈希链在磁盘上"看起来"断裂，
 		// 而代码本身其实没有被篡改。
-		written, syncErr, err := g.appendAuditLineLocked(path, e)
+		written, boundary, syncErr, err := g.appendAuditLineLocked(path, e)
 		if !written {
 			// 落盘失败：绝不让 lastHash 往前走，否则下一条成功写入的记录
 			// 会引用一条实际上不存在于文件里的哈希，造成永久性断链。
-			// 把这条记录单独留存供人工核实与恢复，不混入哈希链参与校验，
-			// 也不计入展示列表——它从未被真正持久化。
+			// 记住这次尝试前的文件边界与这条记录本身，下一次 Record
+			// 调用会先尝试修复它；同时也留一份到 failedAppends 供人工
+			// 核实——它从未被真正持久化。
 			g.lastAppendErr = err
+			g.pendingRecovery = &e
+			g.pendingRecoveryOffset = boundary
 			g.failedAppends = append(g.failedAppends, e)
 			if len(g.failedAppends) > auditCap {
 				g.failedAppends = append([]AuditEntry(nil), g.failedAppends[len(g.failedAppends)-auditCap:]...)
@@ -636,6 +671,20 @@ func (g *Gate) LastAppendError() error {
 	g.auditMu.Lock()
 	defer g.auditMu.Unlock()
 	return g.lastAppendErr
+}
+
+// AuditHalted 报告是否存在一次尚未修复的失败追加。为真时，Record 每次
+// 调用都会先尝试修复它（截断回记录的边界、整条重写），不会让新记录越过
+// 这个缺口继续推进哈希链；新记录在修复成功之前仍能在 FailedAppends 里
+// 看到。底层磁盘故障一旦解除，下一次 Record 调用会自动修复并恢复正常，
+// 不需要额外的人工重置动作。
+func (g *Gate) AuditHalted() bool {
+	if g == nil {
+		return false
+	}
+	g.auditMu.Lock()
+	defer g.auditMu.Unlock()
+	return g.pendingRecovery != nil
 }
 
 // LastSyncWarning 返回最近一次"数据已写入但未确认落盘持久化"的 Sync 错误
@@ -685,23 +734,56 @@ func (g *Gate) RecordEgress(kind, host string, nbytes int) {
 // 这条记录没被记上。如果把 Sync 失败也当作整体失败处理、不推进 lastHash，
 // 磁盘文件里就会出现一条"没被哈希链追踪"的记录，下一条成功记录会引用
 // 错误的 PrevHash，校验时报告链条断裂——而实际上没有任何人篡改过任何东西。
-func (g *Gate) appendAuditLineLocked(path string, e AuditEntry) (written bool, syncErr error, err error) {
+//
+// boundary 是尝试写入前观察到的文件大小：写入失败时，调用方把它记下来
+// 作为将来修复这次失败追加的截断点——截断回这里就能撤销任何可能已经
+// 写入的半截字节，再重新完整写一次。
+func (g *Gate) appendAuditLineLocked(path string, e AuditEntry) (written bool, boundary int64, syncErr error, err error) {
 	data, err := json.Marshal(e)
 	if err != nil {
-		return false, nil, err
+		return false, 0, nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return false, nil, err
+		return false, 0, nil, err
 	}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
-		return false, nil, err
+		return false, 0, nil, err
 	}
 	defer f.Close()
-	if _, err := f.Write(append(data, '\n')); err != nil {
-		return false, nil, err
+	if info, statErr := f.Stat(); statErr == nil {
+		boundary = info.Size()
 	}
-	return true, f.Sync(), nil
+	if _, err := f.Write(append(data, '\n')); err != nil {
+		return false, boundary, nil, err
+	}
+	return true, boundary, f.Sync(), nil
+}
+
+// recoverFailedAppendLocked 必须在持有 auditMu 时调用：修复一次失败的
+// 追加——先把文件截断回那次尝试之前记录的边界（撤销任何可能已经写入的
+// 半截字节），再把这条记录完整重写一次并 Sync。成功后这条记录才真正
+// 算进了持久化文件，可以重新加入哈希链。
+func recoverFailedAppendLocked(path string, boundary int64, e AuditEntry) error {
+	data, err := json.Marshal(e)
+	if err != nil {
+		return err
+	}
+	f, err := os.OpenFile(path, os.O_RDWR|os.O_CREATE, 0o644)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := f.Truncate(boundary); err != nil {
+		return err
+	}
+	if _, err := f.Seek(boundary, io.SeekStart); err != nil {
+		return err
+	}
+	if _, err := f.Write(append(data, '\n')); err != nil {
+		return err
+	}
+	return f.Sync()
 }
 
 // AuditChainResult 是哈希链验证的结果：OK 为假时，BrokenAt 指出按时间正序

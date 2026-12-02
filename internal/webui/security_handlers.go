@@ -18,6 +18,7 @@ func (s *Server) handleSecurityAudit(w http.ResponseWriter, r *http.Request) {
 	var entries []map[string]any
 	var lastAppendErr string
 	var lastSyncWarning string
+	var auditHalted bool
 	if s.Agent != nil && s.Agent.Gate != nil {
 		for _, e := range s.Agent.Gate.RecentAudit(limit) {
 			entries = append(entries, map[string]any{
@@ -47,6 +48,12 @@ func (s *Server) handleSecurityAudit(w http.ResponseWriter, r *http.Request) {
 		if err := s.Agent.Gate.LastSyncWarning(); err != nil {
 			lastSyncWarning = err.Error()
 		}
+		// AuditHalted 为真代表上一次追加失败还没被自动修复——新审批
+		// 记录暂时没在往哈希链里真正累积，这个状态必须让用户看得到，
+		// 而不是只在服务端日志里留个痕迹。
+		if s.Agent.Gate.AuditHalted() {
+			auditHalted = true
+		}
 	}
 	if entries == nil {
 		entries = []map[string]any{}
@@ -57,6 +64,9 @@ func (s *Server) handleSecurityAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	if lastSyncWarning != "" {
 		resp["last_sync_warning"] = lastSyncWarning
+	}
+	if auditHalted {
+		resp["audit_halted"] = true
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
