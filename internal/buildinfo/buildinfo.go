@@ -1,4 +1,4 @@
 package buildinfo
 
-var Version = "0.0.44"
-var Date = "2026-11-30"
+var Version = "0.0.45"
+var Date = "2026-12-02"
