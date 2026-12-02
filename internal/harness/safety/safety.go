@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
@@ -31,10 +32,15 @@ type Gate struct {
 	audit           []AuditEntry
 	auditPath       string
 	// lastHash 是链上最后一条记录的哈希，只在持有 auditMu 时读写。
-	lastHash    string
-	pendingMu   sync.Mutex
-	pending     []PendingApproval
-	pendingPath string
+	lastHash string
+	// lastAppendErr/failedAppends 记录落盘失败的情况：失败的记录不会推进
+	// lastHash（否则后续记录会引用一条文件里实际不存在的哈希），但也不能
+	// 直接丢弃——留在这里供人工发现与恢复，不混入哈希链参与校验。
+	lastAppendErr error
+	failedAppends []AuditEntry
+	pendingMu     sync.Mutex
+	pending       []PendingApproval
+	pendingPath   string
 }
 
 func New(mode string, trustedTools, trustedPaths, workspaceRoots []string, approvalTimeout time.Duration) *Gate {
@@ -528,16 +534,34 @@ func lastHashFromFile(path string) string {
 	return ""
 }
 
-// computeAuditHash 把上一条哈希与本条记录的全部业务字段拼接后取 SHA-256，
-// 用 \x1f（不会出现在这些字段里的分隔符）隔开，避免拼接歧义；
+// computeAuditHash 把上一条哈希与本条记录的全部持久化字段拼接后取 SHA-256。
+// 每个字段前缀 8 字节大端长度，而不是用分隔符分隔——分隔符方案在字段本身
+// 可能包含该分隔符时会产生哈希碰撞（例如 Reason="r", Detail="x\x1fy" 与
+// Reason="r\x1fx", Detail="y" 会拼出完全相同的输入，而 Detail 恰好是审批
+// 备注这种用户可自由输入的字段）；长度前缀不存在这种歧义。
+// ElapsedMS/Egress/EgressBytes 也纳入哈希——此前漏掉这三个字段，意味着
+// 篡改耗时或出网记录不会让校验失败，这与"完整性校验"的名字不符。
 // 故意不纳入 Hash/PrevHash 自身，否则无法在算出 Hash 之前使用它。
 func computeAuditHash(prevHash string, e AuditEntry) string {
 	h := sha256.New()
-	fields := []string{
-		prevHash, e.Time.UTC().Format(time.RFC3339Nano), e.Tool, e.RequestID,
-		e.Risk, e.Action, e.Reason, e.Detail, e.Result,
+	write := func(s string) {
+		var lenBuf [8]byte
+		binary.BigEndian.PutUint64(lenBuf[:], uint64(len(s)))
+		h.Write(lenBuf[:])
+		h.Write([]byte(s))
 	}
-	h.Write([]byte(strings.Join(fields, "\x1f")))
+	write(prevHash)
+	write(e.Time.UTC().Format(time.RFC3339Nano))
+	write(e.Tool)
+	write(e.RequestID)
+	write(e.Risk)
+	write(e.Action)
+	write(e.Reason)
+	write(e.Detail)
+	write(e.Result)
+	write(fmt.Sprintf("%d", e.ElapsedMS))
+	write(e.Egress)
+	write(fmt.Sprintf("%d", e.EgressBytes))
 	return hex.EncodeToString(h.Sum(nil))
 }
 
@@ -558,19 +582,56 @@ func (g *Gate) Record(e AuditEntry) {
 		e.Time = time.Now()
 	}
 	g.auditMu.Lock()
-	e.PrevHash = g.lastHash
-	e.Hash = computeAuditHash(e.PrevHash, e)
+	defer g.auditMu.Unlock()
+
+	prev := g.lastHash
+	e.PrevHash = prev
+	e.Hash = computeAuditHash(prev, e)
+
+	if path := g.auditPath; path != "" {
+		// 哈希顺序必须和落盘顺序一致：在释放锁之前完成写入，不能先算完
+		// 哈希就放开锁——否则两个并发的 Record 调用可能按 A、B 顺序算出
+		// 哈希，却按 B、A 顺序写入文件，让哈希链在磁盘上"看起来"断裂，
+		// 而代码本身其实没有被篡改。
+		if err := g.appendAuditLineLocked(path, e); err != nil {
+			// 落盘失败：绝不让 lastHash 往前走，否则下一条成功写入的记录
+			// 会引用一条实际上不存在于文件里的哈希，造成永久性断链。
+			// 把这条记录单独留存供人工核实与恢复，不混入哈希链参与校验，
+			// 也不计入展示列表——它从未被真正持久化。
+			g.lastAppendErr = err
+			g.failedAppends = append(g.failedAppends, e)
+			if len(g.failedAppends) > auditCap {
+				g.failedAppends = append([]AuditEntry(nil), g.failedAppends[len(g.failedAppends)-auditCap:]...)
+			}
+			return
+		}
+	}
 	g.lastHash = e.Hash
 	g.audit = append(g.audit, e)
 	if len(g.audit) > auditCap {
 		g.audit = append([]AuditEntry(nil), g.audit[len(g.audit)-auditCap:]...)
 	}
-	path := g.auditPath
-	g.auditMu.Unlock()
+}
 
-	if path != "" {
-		g.appendAuditLine(path, e)
+// LastAppendError 返回最近一次落盘失败的错误（从未失败过则为 nil）——
+// 磁盘写失败不该只悄悄留在内存里，调用方可以用它来提示用户。
+func (g *Gate) LastAppendError() error {
+	if g == nil {
+		return nil
 	}
+	g.auditMu.Lock()
+	defer g.auditMu.Unlock()
+	return g.lastAppendErr
+}
+
+// FailedAppends 返回因落盘失败而未进入哈希链、仍留存待人工核实的记录。
+func (g *Gate) FailedAppends() []AuditEntry {
+	if g == nil {
+		return nil
+	}
+	g.auditMu.Lock()
+	defer g.auditMu.Unlock()
+	return append([]AuditEntry(nil), g.failedAppends...)
 }
 
 func (g *Gate) RecordEgress(kind, host string, nbytes int) {
@@ -586,20 +647,29 @@ func (g *Gate) RecordEgress(kind, host string, nbytes int) {
 	})
 }
 
-func (g *Gate) appendAuditLine(path string, e AuditEntry) {
+// appendAuditLineLocked 必须在持有 auditMu 时调用：把哈希计算和落盘写入
+// 绑定在同一把锁下，确保并发的 Record 调用在磁盘上的落盘顺序永远和它们
+// 算哈希的顺序一致。返回真实错误而不是静默吞掉——调用方据此决定是否推进
+// lastHash，写失败时绝不能假装"已经记上了"。
+func (g *Gate) appendAuditLineLocked(path string, e AuditEntry) error {
 	data, err := json.Marshal(e)
 	if err != nil {
-		return
+		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return
+		return err
 	}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
-		return
+		return err
 	}
 	defer f.Close()
-	_, _ = f.Write(append(data, '\n'))
+	if _, err := f.Write(append(data, '\n')); err != nil {
+		return err
+	}
+	// Sync 确保"已记录"对应真正落盘，不是还停在系统缓冲区里；
+	// 这是哈希链敢说"durable"的前提。
+	return f.Sync()
 }
 
 // AuditChainResult 是哈希链验证的结果：OK 为假时，BrokenAt 指出按时间正序
@@ -664,6 +734,47 @@ func LoadAuditLog(path string, n int) ([]AuditEntry, error) {
 	}
 	if n > 0 && len(out) > n {
 		out = out[:n]
+	}
+	return out, nil
+}
+
+// LoadAuditLogStrict 是 LoadAuditLog 的严格版本，专供完整性校验使用：
+// 遇到任何一行解析失败就立即报错返回，不像 LoadAuditLog 那样为了展示
+// 友好而悄悄跳过坏行。用在校验场景下，静默跳过意味着文件尾部如果有一条
+// 记录被写坏成非法 JSON，校验器压根看不到它，却仍然可能报告"全部通过"。
+func LoadAuditLogStrict(path string) ([]AuditEntry, error) {
+	if path == "" {
+		return nil, nil
+	}
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	defer f.Close()
+	var out []AuditEntry
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	lineNo := 0
+	for sc.Scan() {
+		lineNo++
+		line := strings.TrimSpace(sc.Text())
+		if line == "" {
+			continue
+		}
+		var e AuditEntry
+		if err := json.Unmarshal([]byte(line), &e); err != nil {
+			return nil, fmt.Errorf("第 %d 行无法解析，文件可能已损坏：%w", lineNo, err)
+		}
+		out = append(out, e)
+	}
+	if err := sc.Err(); err != nil {
+		return nil, fmt.Errorf("读取审计文件失败（可能被截断）：%w", err)
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
 	}
 	return out, nil
 }

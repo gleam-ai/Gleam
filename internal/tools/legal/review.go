@@ -150,6 +150,7 @@ type rawClause struct {
 	Title  string
 	Row    int
 	Body   string
+	Text   string
 }
 
 type clauseSet struct {
@@ -263,6 +264,10 @@ func readClauses(ctx context.Context, path string) (*clauseSet, error) {
 			return
 		}
 		current.Body = strings.TrimSpace(strings.Join(bodyLines, "\n"))
+		// Text 把条款标题行本身的文字也纳入比较，不只比较标题之后另起的正文——
+		// CodeRabbit 指出的真实漏洞：来文"第一条 支付200元"与标准"第一条 支付100元"
+		// 两边差异文字恰好都落在标题行里，Body 都是空的，原先会被误判为完全一致。
+		current.Text = strings.TrimSpace(strings.TrimSpace(current.Title) + "\n" + current.Body)
 		out.byNumber[current.Number] = append(out.byNumber[current.Number], *current)
 	}
 	for i, line := range lines {
@@ -335,7 +340,9 @@ func compareClauses(incoming, playbook *clauseSet) (*Result, []ClauseDiff, error
 		case len(pbRows) == 0:
 			status = "added_in_incoming"
 			result.Counts.AddedInIncoming++
-		case incRows[0].Body == pbRows[0].Body:
+		// 用 Text（标题行文字 + 正文）判断是否完全一致，不是只比 Body——
+		// 标题行里的文字差异（如条款金额写在标题里）必须被判为 matched_differs。
+		case incRows[0].Text == pbRows[0].Text:
 			result.Counts.MatchedIdentical++
 			continue
 		default:
@@ -402,8 +409,10 @@ func writeOutputs(ctx context.Context, outputDir string, diffs []ClauseDiff, res
 	writer := csv.NewWriter(csvFile)
 	_ = writer.Write([]string{"number", "status", "incoming_title", "playbook_title", "incoming_row", "playbook_row"})
 	for _, d := range diffs {
+		// 条款标题来自原始文件内容，可能被写成形似公式的文字（如"第一条 =1+1"）；
+		// 和 Number 一样要走 csvCell 转义，否则导出后在 Excel 里会被当公式执行。
 		_ = writer.Write([]string{
-			csvCell(d.Number), d.Status, d.IncomingTitle, d.PlaybookTitle,
+			csvCell(d.Number), d.Status, csvCell(d.IncomingTitle), csvCell(d.PlaybookTitle),
 			fmt.Sprint(d.IncomingRow), fmt.Sprint(d.PlaybookRow),
 		})
 	}

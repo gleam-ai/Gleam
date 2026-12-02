@@ -7100,7 +7100,13 @@ function convoBubble(m) {
     });
     body.appendChild(strip);
   }
-  if (m.role === 'assistant' && m.task_id) appendMsgActs(body, m);
+  if (m.role === 'assistant' && m.task_id) {
+    appendMsgActs(body, m);
+    // 历史对话重新打开时走的是归档消息渲染路径（这个函数），和实时完成
+    // 路径（convoComplete）是两条不同入口——此前只有这条路径漏了对账/
+    // 合同审查/跨账套勾稽三个结果面板，重新打开后它们会直接消失。
+    restoreResultPanels(body, m.task_id);
+  }
   if (m.role === 'assistant' && m.status && m.status !== 'success') {
     const tag = el(
       'span',
@@ -7111,6 +7117,33 @@ function convoBubble(m) {
   }
   wrap.appendChild(body);
   return wrap;
+}
+
+// restoreResultPanels 给归档对话里的一条助手消息补齐三个结果面板——这些
+// 面板需要完整任务结果（steps、role），而历史消息对象本身只带轻量字段，
+// 所以单独向 /api/goals/{taskID} 取一次已经存好的结果，不重新跑工具。
+async function restoreResultPanels(bodyEl, taskID) {
+  let info;
+  try {
+    info = await api('GET', '/api/goals/' + taskID);
+  } catch {
+    return;
+  }
+  const result = info && info.result;
+  if (!result) return;
+  const t = { slots: {} };
+  const makeSlot = (role) => {
+    const slot = el('div');
+    slot.hidden = true;
+    bodyEl.appendChild(slot);
+    t.slots[role] = slot;
+  };
+  makeSlot('reconcile');
+  makeSlot('legal');
+  makeSlot('crosscheck');
+  renderReconciliation(t, result);
+  renderLegalReview(t, result);
+  renderCrossCheck(t, result);
 }
 
 async function openTaskDetail(taskID) {
