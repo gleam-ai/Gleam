@@ -60,3 +60,4 @@ test_output.txt
 
 # 本机环境配置脚本（含个人邮箱/密钥指纹/代理地址，不入库）
 scripts/setup-codebuddy-env.sh
+.workbuddy/
