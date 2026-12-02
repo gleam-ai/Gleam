@@ -37,12 +37,22 @@ func RoleScopeReport(dataDir string, limit int) ([]RoleScopeEntry, int, error) {
 		}
 		a, ok := byRole[g.Role]
 		if !ok {
-			role := FindRole(g.Role)
 			declared := map[string]bool{}
-			for _, t := range role.Tools {
-				declared[t] = true
+			name := g.Role
+			// FindRole 对不存在的角色 ID 会回退返回第一个内置角色（目前是
+			// general/通用助手），借用它的工具清单去算 drift 会把"这个角色
+			// 已经被移除/改名"误报成"调用超出了通用助手的范围"——两件事
+			// 完全无关。先用 HasRole 确认角色真实存在，不存在就不借用任何
+			// 声明清单，按"无法判定范围"处理，和空清单角色（如 general）
+			// 走同一条"不参与 drift 判定"的路径，只是展示名称不同。
+			if HasRole(g.Role) {
+				role := FindRole(g.Role)
+				name = role.Name
+				for _, t := range role.Tools {
+					declared[t] = true
+				}
 			}
-			a = &acc{name: role.Name, declared: declared, observed: map[string]bool{}}
+			a = &acc{name: name, declared: declared, observed: map[string]bool{}}
 			byRole[g.Role] = a
 		}
 		a.taskCount++

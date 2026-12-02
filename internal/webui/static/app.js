@@ -4610,6 +4610,11 @@ const TLP_LABEL = { red: '高敏感', amber: '内部', green: '可对外' };
 
 // auditTlpFilter 记录当前选中的筛选芯片，'all' 表示不筛选。
 let auditTlpFilter = 'all';
+// auditRequestSeq 给每次 loadAudit 调用发一个递增号；请求返回时只有
+// 序号仍是"最新一次"才允许更新界面——避免快速切换筛选芯片时，后发
+// 先至的旧请求用过期结果覆盖了新筛选已经显示的内容（成功/空状态/
+// 错误三种结果都要受这个保护，不止是成功路径）。
+let auditRequestSeq = 0;
 
 function auditEntriesHTML(list) {
   return list
@@ -4648,22 +4653,30 @@ function auditEntriesHTML(list) {
 async function loadAudit() {
   const box = $('#audit-list');
   if (!box) return;
+  const seq = ++auditRequestSeq;
+  const filterAtRequest = auditTlpFilter;
+  const stillCurrent = () => seq === auditRequestSeq;
   try {
     const qs =
-      auditTlpFilter && auditTlpFilter !== 'all'
-        ? `&tlp=${encodeURIComponent(auditTlpFilter)}`
+      filterAtRequest && filterAtRequest !== 'all'
+        ? `&tlp=${encodeURIComponent(filterAtRequest)}`
         : '';
     const data = await api('GET', `/api/security/audit?limit=30${qs}`);
+    if (!stillCurrent()) return;
     const list = data.entries || [];
     if (!list.length) {
+      // 筛选是在服务端"最近 30 条"范围内做的，不是全量留痕里筛选——
+      // 空状态必须点出这个边界，否则"没有高敏感记录"会被误读成
+      // "从未发生过高敏感操作"，而真实情况可能只是它排在 30 条之外。
       box.innerHTML =
-        auditTlpFilter !== 'all'
-          ? '<p class="empty-hint">当前分级下暂无留痕，换一个分级看看，或点"全部"。</p>'
+        filterAtRequest !== 'all'
+          ? '<p class="empty-hint">最近 30 条留痕里没有这个分级，换一个分级看看，或点"全部"——更早的记录未参与本次筛选。</p>'
           : '<p class="empty-hint">暂无留痕。被拦截、被放行或被审核模型标记的操作会记录在这里。</p>';
       return;
     }
     box.innerHTML = auditEntriesHTML(list);
   } catch (err) {
+    if (!stillCurrent()) return;
     box.innerHTML = `<p class="empty-hint">加载留痕失败：${esc(err.message)}</p>`;
   }
 }
@@ -4674,9 +4687,13 @@ function bindAuditTlpFilter() {
   row.querySelectorAll('.tlp-chip').forEach((btn) => {
     btn.addEventListener('click', () => {
       auditTlpFilter = btn.dataset.tlp || 'all';
-      row
-        .querySelectorAll('.tlp-chip')
-        .forEach((b) => b.classList.toggle('tlp-chip--sel', b === btn));
+      row.querySelectorAll('.tlp-chip').forEach((b) => {
+        const selected = b === btn;
+        b.classList.toggle('tlp-chip--sel', selected);
+        // aria-pressed 是读屏软件识别"当前选中哪个分级"的唯一依据——
+        // 纯 CSS class 的高亮对它不可见。
+        b.setAttribute('aria-pressed', selected ? 'true' : 'false');
+      });
       loadAudit();
     });
   });
@@ -4686,32 +4703,34 @@ bindAuditTlpFilter();
 // roleScopeHTML 把"角色声明的工具范围"和"该角色名下任务实际调用过的
 // 工具"对照展示；declared 为空的角色（如 general）视为不限定范围，
 // 不展示 drift 提示，只列出观察到的工具，避免把"本来没设限"误报成异常。
+// roles 为空但 overrides 非空时（用户在设置里调整过工具权限，但还没
+// 跑过任何带角色归档的任务）不能提前 return——那样会把已经存在的
+// 策略覆盖信息也一起藏起来，让用户以为自己什么都没配置过。
 function roleScopeHTML(data) {
   const roles = data.roles || [];
   const overrides = data.overrides || [];
-  if (!roles.length) {
-    return '<p class="empty-hint">暂无已归档的带角色任务，先跑几个任务后再看。</p>';
-  }
-  const cards = roles
-    .map((r) => {
-      const declared = r.declared || [];
-      const observed = r.observed || [];
-      const drift = r.drift || [];
-      const declaredLine = declared.length
-        ? `<div class="role-scope-row">声明范围：<strong>${declared.map(esc).join('、')}</strong></div>`
-        : '';
-      const observedLine = `<div class="role-scope-row">实际调用：<strong>${observed.map(esc).join('、') || '（无）'}</strong></div>`;
-      let tail;
-      if (!declared.length) {
-        tail =
-          '<div class="role-scope-unbounded">该角色没有声明工具清单，视为不限定范围，不做落差判定。</div>';
-      } else if (drift.length) {
-        tail = `<div class="role-scope-drift">⚠ 超出声明范围：${drift.map(esc).join('、')}——不代表一定有问题，但值得看一眼任务记录。</div>`;
-      } else {
-        tail =
-          '<div class="role-scope-unbounded">实际调用都在声明范围内。</div>';
-      }
-      return `<div class="role-scope-card">
+  const cards = !roles.length
+    ? '<p class="empty-hint">暂无已归档的带角色任务，先跑几个任务后再看。</p>'
+    : roles
+        .map((r) => {
+          const declared = r.declared || [];
+          const observed = r.observed || [];
+          const drift = r.drift || [];
+          const declaredLine = declared.length
+            ? `<div class="role-scope-row">声明范围：<strong>${declared.map(esc).join('、')}</strong></div>`
+            : '';
+          const observedLine = `<div class="role-scope-row">实际调用：<strong>${observed.map(esc).join('、') || '（无）'}</strong></div>`;
+          let tail;
+          if (!declared.length) {
+            tail =
+              '<div class="role-scope-unbounded">该角色没有声明工具清单，视为不限定范围，不做落差判定。</div>';
+          } else if (drift.length) {
+            tail = `<div class="role-scope-drift">⚠ 超出声明范围：${drift.map(esc).join('、')}——不代表一定有问题，但值得看一眼任务记录。</div>`;
+          } else {
+            tail =
+              '<div class="role-scope-unbounded">实际调用都在声明范围内。</div>';
+          }
+          return `<div class="role-scope-card">
         <div class="role-scope-head">
           <span class="role-scope-name">${esc(r.role_name)}</span>
           <span class="role-scope-count">${r.task_count} 个任务</span>
@@ -4720,8 +4739,8 @@ function roleScopeHTML(data) {
         ${observedLine}
         ${tail}
       </div>`;
-    })
-    .join('');
+        })
+        .join('');
   const overrideRows = overrides.length
     ? `<div class="role-scope-overrides">
         <div class="role-scope-row" style="margin-bottom:4px"><strong>策略覆盖</strong>（你在设置里手动调整过的工具权限）</div>
