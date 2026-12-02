@@ -26,6 +26,7 @@ func realishRegistry(t *testing.T) *registry.Registry {
 		"memory.save", "memory.search",
 		"schedule.create", "schedule.list", "schedule.delete",
 		"skill.list", "skill.run", "finance.reconcile_csv",
+		"legal.review_contract", "accounting.cross_ledger_check",
 	} {
 		reg.MustRegister(&funcTool{name: name, perm: types.PermissionReadOnly})
 	}

@@ -1,0 +1,264 @@
+/* 第 11 层 · 垂类工作台增强层（2026-12-01）
+ * 只做一件事：把财税对账角色的产出从"扁平统计数字"升级为
+ * "可核对、三色分级、可追溯"的工作台组件，呼应《垂类桌面Agent设计规范》。
+ * 不新增调色板——红/黄/绿全部复用既有 --color-destructive / --color-warning / --color-success，
+ * 深色模式与高对比度主题下自动继承 08-ia.css 已校准过的对比度。
+ * 加载顺序续写在 08/09/10 之后，不改前面任何一层。
+ */
+
+/* ---------- 对账差异清单：按状态三色分组 ---------- */
+.reconcile-diff-list {
+  margin-top: var(--space-3, 12px);
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-3, 12px);
+}
+.reconcile-diff-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.reconcile-diff-title {
+  font-size: var(--fs-xs);
+  color: var(--color-fg-muted);
+  font-weight: 600;
+}
+.reconcile-diff-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm, 6px);
+  margin-bottom: 6px;
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+}
+.reconcile-diff-row:last-child {
+  margin-bottom: 0;
+}
+
+/* 三色分级：绿=已匹配但有提示 / 黄=需要留意 / 红=需要人工判断，不自动猜测方向 */
+.reconcile-diff-row[data-level="ok"] {
+  background: var(--color-success-bg, rgba(var(--success-rgb) / 0.08));
+}
+.reconcile-diff-row[data-level="warn"] {
+  background: rgba(var(--warning-rgb) / 0.1);
+}
+.reconcile-diff-row[data-level="red"] {
+  background: rgba(var(--danger-rgb) / 0.08);
+  box-shadow: inset 0 0 0 1px rgba(var(--danger-rgb) / 0.25);
+}
+
+.reconcile-diff-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  margin-top: 5px;
+}
+.reconcile-diff-row[data-level="ok"] .reconcile-diff-dot {
+  background: var(--color-success);
+}
+.reconcile-diff-row[data-level="warn"] .reconcile-diff-dot {
+  background: var(--color-warning);
+}
+.reconcile-diff-row[data-level="red"] .reconcile-diff-dot {
+  background: var(--color-destructive);
+}
+
+.reconcile-diff-body {
+  flex: 1;
+  min-width: 0;
+}
+.reconcile-diff-id {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--color-fg);
+}
+.reconcile-diff-status {
+  display: inline-block;
+  margin-left: 6px;
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+}
+.reconcile-diff-row[data-level="ok"] .reconcile-diff-status {
+  color: var(--color-success);
+  background: rgba(var(--success-rgb) / 0.14);
+}
+.reconcile-diff-row[data-level="warn"] .reconcile-diff-status {
+  color: var(--color-warning);
+  background: rgba(var(--warning-rgb) / 0.16);
+}
+.reconcile-diff-row[data-level="red"] .reconcile-diff-status {
+  color: var(--color-destructive);
+  background: rgba(var(--danger-rgb) / 0.14);
+}
+.reconcile-diff-detail {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--color-fg-muted);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* "系统不猜测方向"提示条：出现在红档差异下方，呼应设计规范里
+   "不自动配平/不取平均值"的铁律——财税、法律、银行三个垂类通用措辞 */
+.reconcile-diff-note {
+  margin-top: 10px;
+  display: flex;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: var(--radius-sm, 6px);
+  background: rgba(var(--warning-rgb) / 0.08);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-fg-muted);
+}
+.reconcile-diff-note strong {
+  color: var(--color-fg);
+}
+
+/* 溯源：差异行上的来源文件/行号可点击，复用既有链接视觉而不是自造颜色 */
+.reconcile-src-link {
+  color: var(--color-accent);
+  cursor: pointer;
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--accent-rgb) / 0.4);
+}
+.reconcile-src-link:hover {
+  text-decoration-color: var(--color-accent);
+}
+
+/* 折叠查看更多（差异条数可能很长，不一次性铺开） */
+.reconcile-diff-more {
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--color-fg-muted);
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 4px 0;
+}
+.reconcile-diff-more:hover {
+  color: var(--color-fg);
+}
+
+/* ---------- 审批卡片的范围提示 ----------
+   只暴露后端真实提供的 whole_plan 字段：批准这一步会不会放行剩余整份计划。
+   不做"仅本次/本会话/永久"之类的范围选择按钮——后端没有持久化记忆，
+   按钮点了不生效比没有按钮更容易误导人。 */
+.approval-scope {
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm, 6px);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-fg-muted);
+  background: var(--color-inset);
+}
+.approval-scope--whole {
+  color: var(--color-warning);
+  background: rgba(var(--warning-rgb) / 0.1);
+  font-weight: 500;
+}
+
+/* ---------- 对账面板头部：标题+徽标一组，按钮单独靠右 ---------- */
+.reconcile-head-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.reconcile-audit-btn {
+  flex-shrink: 0;
+}
+
+/* ---------- 升级路由链：律师垂类特有，当前档位高亮 ---------- */
+.escalation-chain {
+  margin-top: var(--space-3, 12px);
+  padding: 10px 12px;
+  border-radius: var(--radius-sm, 6px);
+  background: var(--color-inset);
+}
+.escalation-chain-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.escalation-step {
+  font-size: 12px;
+  padding: 3px 10px;
+  border-radius: var(--radius-full);
+  color: var(--color-fg-muted);
+  background: var(--color-secondary);
+}
+.escalation-step--current {
+  color: var(--color-fg);
+  background: rgba(var(--accent-rgb) / 0.16);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb) / 0.4);
+  font-weight: 600;
+}
+.escalation-arrow {
+  color: var(--color-fg-faint);
+  font-size: 12px;
+}
+.escalation-note {
+  margin: 8px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-fg-muted);
+}
+
+/* ---------- 门控留痕的哈希片段 + 哈希链验证结果（银行垂类首先需要） ---------- */
+.audit-hash {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--color-fg-faint);
+}
+.audit-hash--legacy {
+  font-style: italic;
+  opacity: 0.7;
+}
+#audit-verify-result {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  padding: 6px 0;
+}
+#audit-verify-result[data-state="ok"] {
+  color: var(--color-success);
+}
+#audit-verify-result[data-state="broken"] {
+  color: var(--color-destructive);
+  font-weight: 600;
+}
+
+/* ---------- 溯源弹窗：点击差异行的"第 X 行"后展示的真实原始内容 ---------- */
+.source-preview-path {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--color-fg-muted);
+  word-break: break-all;
+  margin: 0 0 var(--space-3, 12px);
+}
+.source-preview-table {
+  width: 100%;
+  font-size: 12px;
+}
+.source-preview-lineno {
+  color: var(--color-fg-muted);
+  font-family: var(--font-mono);
+  text-align: right;
+  width: 2.5em;
+}
+.source-preview-row--target {
+  background: rgba(var(--accent-rgb) / 0.12);
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb) / 0.35);
+}
+.source-preview-hint {
+  margin-top: var(--space-3, 12px);
+  font-size: 11px;
+  color: var(--color-fg-muted);
+}

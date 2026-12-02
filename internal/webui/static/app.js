@@ -566,7 +566,9 @@ function setConn(state) {
 const tasks = new Map();
 let currentMode = 'auto';
 let currentTask = 'work';
-let currentRole = 'general';
+// 引导流程里选过垂类角色的话，这台机器下次打开直接用那个角色——
+// 本机 localStorage 持久化，和 gleam-onboarding-done 同一套边界，不跨设备同步。
+let currentRole = localStorage.getItem('gleam-default-role') || 'general';
 
 const PERM_FRIENDLY = {
   auto: '自动审批',
@@ -1942,6 +1944,12 @@ function renderTaskCard(info, prepend) {
   const reconcileSlot = el('div');
   reconcileSlot.hidden = true;
   reconcileSlot.dataset.role = 'reconcile';
+  const legalSlot = el('div');
+  legalSlot.hidden = true;
+  legalSlot.dataset.role = 'legal';
+  const crossCheckSlot = el('div');
+  crossCheckSlot.hidden = true;
+  crossCheckSlot.dataset.role = 'crosscheck';
   const changeSlot = el('div');
   changeSlot.hidden = true;
   changeSlot.dataset.role = 'changes';
@@ -1953,6 +1961,8 @@ function renderTaskCard(info, prepend) {
     error: errSlot,
     checks: checkSlot,
     reconcile: reconcileSlot,
+    legal: legalSlot,
+    crosscheck: crossCheckSlot,
     changes: changeSlot,
     process,
   };
@@ -1960,6 +1970,8 @@ function renderTaskCard(info, prepend) {
   card.appendChild(slots.error);
   card.appendChild(slots.summary);
   card.appendChild(slots.reconcile);
+  card.appendChild(slots.legal);
+  card.appendChild(slots.crosscheck);
   card.appendChild(slots.checks);
   card.appendChild(slots.changes);
   card.appendChild(process);
@@ -2531,10 +2543,17 @@ function renderApproval(t, ap) {
   const riskCls = ap.risk === 'high' ? 'risk-high' : 'risk-medium';
   const box = el('div', 'approval-card');
   box.dataset.approvalId = ap.id;
+  // whole_plan 由后端标注：true 表示这次批准会放行剩余的整份计划，不只是当前一步。
+  // 后端目前只有这一个字段可用，不假装支持"仅本次/永久记住"之类的范围选择——
+  // 没有持久化记忆的按钮点了也不会生效，点了却不生效比不做更糟。
+  const scopeNote = ap.whole_plan
+    ? '<div class="approval-scope approval-scope--whole">批准后将放行剩余的整份计划，不仅是这一步</div>'
+    : '<div class="approval-scope">批准仅放行这一步，后续步骤仍会逐一请求确认</div>';
   box.innerHTML = `
     <div class="approval-head">${ICONS.alert}<span class="approval-title">需要你的批准</span><span class="badge badge--${riskCls}">${ap.risk === 'high' ? '高风险' : '中风险'}</span></div>
     <ul class="approval-list">${(ap.plan || []).map((p) => `<li>${esc(p)}</li>`).join('')}</ul>
     ${ap.reason ? `<div class="approval-reason">${esc(ap.reason)}</div>` : ''}
+    ${scopeNote}
     <div class="approval-actions">
       <button class="btn btn-primary btn-sm" data-act="approve">${ICONS.check} 批准执行</button>
       <button class="btn btn-secondary btn-sm" data-act="deny">${ICONS.x} 拒绝</button>
@@ -2789,6 +2808,188 @@ function reconcileAmount(totals, key) {
     : '精度不可安全展示';
 }
 
+// 最小 RFC4180 解析：仅处理引号转义、逗号分隔、\r\n，不是完整方言兼容。
+// 用途是把对账工具已经给出的真实行号映射回原始文件内容做展示核对，
+// 不是重新计算对账结果——结果仍以后端 finance.reconcile_csv 的输出为准。
+// 已知局限：文件中出现完全空行时，本解析会把它算成一行空字段，
+// 和后端 encoding/csv 的处理可能不完全一致；偏差只影响展示定位，
+// 不会影响已经由工具算好的差异结论。
+function parseCsvRows(content) {
+  const rows = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  for (let i = 0; i < content.length; i++) {
+    const c = content[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (content[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += c;
+      }
+      continue;
+    }
+    if (c === '"') {
+      inQuotes = true;
+    } else if (c === ',') {
+      row.push(field);
+      field = '';
+    } else if (c === '\r') {
+      // skip, 等待配对的 \n
+    } else if (c === '\n') {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += c;
+    }
+  }
+  if (field !== '' || row.length) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows;
+}
+
+// 溯源弹窗：点击差异行上的"左侧/右侧第 X 行"时，用 file.read 工具实时读取
+// 原始 CSV 并展示目标行上下文——不是让模型复述内容，是真的去读磁盘文件。
+async function openSourcePreview(path, rowNumber, sideLabel) {
+  if (!path || !rowNumber) return;
+  let loadingEl;
+  const dialog = Modal.open(
+    `溯源 · ${esc(sideLabel || '')}第 ${rowNumber} 行`,
+    (box) => {
+      loadingEl = el('p', 'modal-text', '正在读取原始文件…');
+      box.appendChild(loadingEl);
+    },
+    () => {},
+  );
+  const renderInto = (node) => {
+    if (!dialog.isCurrent() || !loadingEl.isConnected) return;
+    loadingEl.replaceWith(node);
+  };
+  try {
+    const res = await api('POST', '/api/tools/call', {
+      name: 'file.read',
+      args: { path },
+    });
+    const content = res.output && res.output.content;
+    if (typeof content !== 'string' || !content) {
+      renderInto(el('p', 'modal-text', '原始文件内容为空。'));
+      return;
+    }
+    const rows = parseCsvRows(content);
+    const targetIdx = rowNumber - 1;
+    if (targetIdx < 0 || targetIdx >= rows.length) {
+      renderInto(
+        el(
+          'p',
+          'modal-text',
+          '行号超出当前文件范围（文件可能已被修改），不做猜测定位。',
+        ),
+      );
+      return;
+    }
+    const header = rows[0] || [];
+    const wrap = el('div', 'source-preview');
+    wrap.appendChild(el('p', 'source-preview-path', path));
+    const table = el('table', 'reconcile-table source-preview-table');
+    const thead = document.createElement('thead');
+    const headRow = document.createElement('tr');
+    headRow.appendChild(document.createElement('th'));
+    header.forEach((h) => {
+      const th = document.createElement('th');
+      th.scope = 'col';
+      th.textContent = h;
+      headRow.appendChild(th);
+    });
+    thead.appendChild(headRow);
+    table.appendChild(thead);
+    const tbody = document.createElement('tbody');
+    const CONTEXT = 2;
+    const startIdx = Math.max(1, targetIdx - CONTEXT);
+    const endIdx = Math.min(rows.length - 1, targetIdx + CONTEXT);
+    for (let i = startIdx; i <= endIdx; i++) {
+      const tr = document.createElement('tr');
+      if (i === targetIdx) tr.className = 'source-preview-row--target';
+      const lineTd = document.createElement('td');
+      lineTd.className = 'source-preview-lineno';
+      lineTd.textContent = String(i + 1);
+      tr.appendChild(lineTd);
+      header.forEach((_, colIdx) => {
+        const td = document.createElement('td');
+        td.textContent = (rows[i] && rows[i][colIdx]) ?? '';
+        tr.appendChild(td);
+      });
+      tbody.appendChild(tr);
+    }
+    table.appendChild(tbody);
+    wrap.appendChild(table);
+    wrap.appendChild(
+      el(
+        'p',
+        'source-preview-hint',
+        `仅展示目标行上下 ${CONTEXT} 行，内容来自工具实时读取磁盘文件。`,
+      ),
+    );
+    renderInto(wrap);
+  } catch (err) {
+    renderInto(
+      el(
+        'p',
+        'modal-text',
+        '无法读取原始文件：' + (err && err.message ? err.message : String(err)),
+      ),
+    );
+  }
+}
+
+// 某一次对账步骤的审计留痕：按 step_id 精确匹配 Gate 记录的 request_id，
+// 不是把"这个工具"的所有历史记录都扔给用户去自己辨认是不是这一次。
+async function openReconcileAudit(stepID) {
+  let bodyEl;
+  Modal.open(
+    '审计留痕 · 本次对账',
+    (box) => {
+      bodyEl = el('div');
+      bodyEl.appendChild(el('p', 'modal-text', '正在读取…'));
+      box.appendChild(bodyEl);
+    },
+    () => {},
+  );
+  try {
+    const data = await api('GET', '/api/security/audit?limit=200');
+    const all = Array.isArray(data.entries) ? data.entries : [];
+    const mine = all.filter((e) => e.request_id === stepID);
+    bodyEl.replaceChildren();
+    if (!mine.length) {
+      bodyEl.appendChild(
+        el(
+          'p',
+          'modal-text',
+          '最近 200 条留痕里没有找到这一次的记录——可能已被滚动淘汰，不代表没有发生过审批。',
+        ),
+      );
+      return;
+    }
+    bodyEl.innerHTML = auditEntriesHTML(mine);
+  } catch (err) {
+    bodyEl.replaceChildren(
+      el(
+        'p',
+        'modal-text',
+        '读取失败：' + (err && err.message ? err.message : String(err)),
+      ),
+    );
+  }
+}
+
 function renderReconciliation(t, result) {
   const slot = t.slots && t.slots.reconcile;
   if (!slot) return;
@@ -2809,8 +3010,22 @@ function renderReconciliation(t, result) {
   const panel = el('section', 'reconcile-panel');
   panel.setAttribute('aria-label', '财税对账结果');
   const head = el('div', 'reconcile-head');
-  head.appendChild(el('div', 'reconcile-title', '对账结果'));
-  head.appendChild(el('span', 'reconcile-verified', '工具实测'));
+  const headMain = el('div', 'reconcile-head-main');
+  headMain.appendChild(el('div', 'reconcile-title', '对账结果'));
+  headMain.appendChild(el('span', 'reconcile-verified', '工具实测'));
+  head.appendChild(headMain);
+  // 审计留痕入口：精确对应这一次 finance.reconcile_csv 的审批记录（按 step_id
+  // 精确匹配，不是按工具名模糊归堆、也不是按时间段去猜）。
+  if (step && step.step_id) {
+    const auditBtn = el(
+      'button',
+      'btn btn-secondary btn-sm reconcile-audit-btn',
+      '审计留痕',
+    );
+    auditBtn.type = 'button';
+    auditBtn.addEventListener('click', () => openReconcileAudit(step.step_id));
+    head.appendChild(auditBtn);
+  }
   panel.appendChild(head);
   if (!data || !data.counts || !data.totals) {
     panel.appendChild(
@@ -2880,6 +3095,131 @@ function renderReconciliation(t, result) {
   });
   panel.appendChild(source);
 
+  // 差异明细清单：三色分级，逐项可追溯到左右两侧的行号，
+  // 不做"自动配平"或取平均值——只把差异列清楚，方向交给人判断。
+  const diffs = Array.isArray(data.differences_preview)
+    ? data.differences_preview
+    : [];
+  if (diffs.length) {
+    const list = el('div', 'reconcile-diff-list');
+    const listHead = el('div', 'reconcile-diff-head');
+    listHead.appendChild(
+      el(
+        'span',
+        'reconcile-diff-title',
+        `差异明细（${diffs.length}${data.preview_truncated ? '，已截断预览' : ''}）`,
+      ),
+    );
+    list.appendChild(listHead);
+
+    const LEVEL_BY_STATUS = {
+      matched: 'ok',
+      amount_mismatch: 'red',
+      date_mismatch: 'warn',
+      only_in_left: 'red',
+      only_in_right: 'red',
+      duplicate_id: 'red',
+    };
+    const SHOWN_LIMIT = 20;
+    let expanded = false;
+
+    const more = el('button', 'reconcile-diff-more');
+    more.type = 'button';
+
+    function renderRows() {
+      list.querySelectorAll('.reconcile-diff-row').forEach((n) => n.remove());
+      const shown = expanded ? diffs : diffs.slice(0, SHOWN_LIMIT);
+      shown.forEach((d) => {
+        const level = LEVEL_BY_STATUS[d.status] || 'warn';
+        const row = el('div', 'reconcile-diff-row');
+        row.dataset.level = level;
+        row.appendChild(el('span', 'reconcile-diff-dot'));
+        const body = el('div', 'reconcile-diff-body');
+        const idLine = el('div');
+        idLine.appendChild(
+          el('span', 'reconcile-diff-id', d.transaction_id || ''),
+        );
+        idLine.appendChild(
+          el(
+            'span',
+            'reconcile-diff-status',
+            RECONCILE_LABELS[d.status] || d.status,
+          ),
+        );
+        body.appendChild(idLine);
+        const detail = el('div', 'reconcile-diff-detail');
+        let hasDetail = false;
+        const sep = () => {
+          if (hasDetail) detail.appendChild(document.createTextNode(' · '));
+          hasDetail = true;
+        };
+        // 行号可点击溯源到原始文件，不是普通文字——没有来源的标记只是猜测。
+        if (d.left_row) {
+          sep();
+          const link = el(
+            'span',
+            'reconcile-src-link',
+            `左侧第 ${d.left_row} 行`,
+          );
+          link.addEventListener('click', () =>
+            openSourcePreview(data.inputs.left.path, d.left_row, '左侧·'),
+          );
+          detail.appendChild(link);
+        }
+        if (d.right_row) {
+          sep();
+          const link = el(
+            'span',
+            'reconcile-src-link',
+            `右侧第 ${d.right_row} 行`,
+          );
+          link.addEventListener('click', () =>
+            openSourcePreview(data.inputs.right.path, d.right_row, '右侧·'),
+          );
+          detail.appendChild(link);
+        }
+        if (d.left_amount || d.right_amount) {
+          sep();
+          detail.appendChild(
+            document.createTextNode(
+              `${d.left_amount || '—'} → ${d.right_amount || '—'}`,
+            ),
+          );
+        }
+        if (hasDetail) body.appendChild(detail);
+        row.appendChild(body);
+        list.insertBefore(row, more);
+      });
+    }
+
+    more.textContent = expanded
+      ? '收起'
+      : `还有 ${Math.max(diffs.length - SHOWN_LIMIT, 0)} 条，点击展开`;
+    more.hidden = diffs.length <= SHOWN_LIMIT;
+    more.addEventListener('click', () => {
+      expanded = !expanded;
+      more.textContent = expanded
+        ? '收起'
+        : `还有 ${Math.max(diffs.length - SHOWN_LIMIT, 0)} 条，点击展开`;
+      renderRows();
+    });
+    list.appendChild(more);
+    renderRows();
+
+    const redCount = diffs.filter(
+      (d) => (LEVEL_BY_STATUS[d.status] || 'warn') === 'red',
+    ).length;
+    if (redCount > 0) {
+      const note = el('div', 'reconcile-diff-note');
+      note.appendChild(el('span', null, '⚠'));
+      const text = el('span');
+      text.innerHTML = `<strong>${redCount} 项差异需要人工判断方向</strong>，系统不会自动配平或取平均值掩盖差异。`;
+      note.appendChild(text);
+      list.appendChild(note);
+    }
+    panel.appendChild(list);
+  }
+
   const outputs = el('div', 'reconcile-outputs');
   outputs.appendChild(el('span', null, '产出文件'));
   if (data.outputs && data.outputs.csv_path) {
@@ -2915,27 +3255,468 @@ function renderReconciliation(t, result) {
     const tbody = document.createElement('tbody');
     differences.forEach((diff) => {
       const row = document.createElement('tr');
-      const values = [
-        String(diff.transaction_id || ''),
-        RECONCILE_LABELS[diff.status] || String(diff.status || '未知'),
-        diff.left_row
-          ? `${diff.left_amount || '—'} · ${diff.left_date || '—'} · 第 ${diff.left_row} 行`
-          : '—',
-        diff.right_row
-          ? `${diff.right_amount || '—'} · ${diff.right_date || '—'} · 第 ${diff.right_row} 行`
-          : '—',
-      ];
-      values.forEach((value, index) => {
+      const idTd = document.createElement('td');
+      idTd.textContent = String(diff.transaction_id || '');
+      row.appendChild(idTd);
+      const statusTd = document.createElement('td');
+      statusTd.textContent =
+        RECONCILE_LABELS[diff.status] || String(diff.status || '未知');
+      statusTd.dataset.status = String(diff.status || '');
+      row.appendChild(statusTd);
+      // 行号做成可点击溯源，而不是纯文字——点开就是真实文件内容，不是复述。
+      const sideTd = (rowNum, amount, date, path, label) => {
         const td = document.createElement('td');
-        td.textContent = value;
-        if (index === 1) td.dataset.status = String(diff.status || '');
-        row.appendChild(td);
-      });
+        if (!rowNum) {
+          td.textContent = '—';
+          return td;
+        }
+        td.appendChild(
+          document.createTextNode(`${amount || '—'} · ${date || '—'} · `),
+        );
+        const link = el('span', 'reconcile-src-link', `第 ${rowNum} 行`);
+        link.addEventListener('click', () =>
+          openSourcePreview(path, rowNum, label),
+        );
+        td.appendChild(link);
+        return td;
+      };
+      row.appendChild(
+        sideTd(
+          diff.left_row,
+          diff.left_amount,
+          diff.left_date,
+          data.inputs.left.path,
+          '左侧·',
+        ),
+      );
+      row.appendChild(
+        sideTd(
+          diff.right_row,
+          diff.right_amount,
+          diff.right_date,
+          data.inputs.right.path,
+          '右侧·',
+        ),
+      );
       tbody.appendChild(row);
     });
     table.appendChild(tbody);
     panel.appendChild(table);
   }
+  if (data.preview_truncated) {
+    panel.appendChild(
+      el(
+        'p',
+        'reconcile-truncated',
+        '预览仅展示前 200 条；完整差异以上方 CSV 为准。',
+      ),
+    );
+  }
+  slot.appendChild(panel);
+}
+
+const LEGAL_LABELS = {
+  matched_identical: '双边一致',
+  matched_differs: '文字不同',
+  missing_in_incoming: '来文缺失',
+  added_in_incoming: '来文新增',
+  duplicate_in_incoming: '来文重复编号',
+  duplicate_in_playbook: '标准条款重复编号',
+};
+// 三色映射对应升级路径，不是装饰：
+// 绿=双边逐字一致，不需要人看；黄=来文新增条款，需要留意但不是必须拦截；
+// 红=标准条款缺失/文字被改/编号重复，必须有人判断，不自动下结论。
+const LEGAL_LEVEL_BY_STATUS = {
+  matched_identical: 'ok',
+  added_in_incoming: 'warn',
+  matched_differs: 'red',
+  missing_in_incoming: 'red',
+  duplicate_in_incoming: 'red',
+  duplicate_in_playbook: 'red',
+};
+
+// 升级路由链：三级固定顺序（自动批准→法务复核→合伙人审批），只高亮后端
+// 真实算出的那一档，不是前端自己猜一个风险分数出来摆设。
+const ESCALATION_CHAIN = [
+  { level: 'auto_approve', label: '自动批准' },
+  { level: 'self_review', label: '法务复核' },
+  { level: 'escalate_partner', label: '合伙人审批' },
+];
+function buildEscalationChain(level, note) {
+  const wrap = el('div', 'escalation-chain');
+  const row = el('div', 'escalation-chain-row');
+  ESCALATION_CHAIN.forEach((step, i) => {
+    const node = el('span', 'escalation-step', step.label);
+    if (step.level === level) node.classList.add('escalation-step--current');
+    row.appendChild(node);
+    if (i < ESCALATION_CHAIN.length - 1) {
+      row.appendChild(el('span', 'escalation-arrow', '→'));
+    }
+  });
+  wrap.appendChild(row);
+  if (note) {
+    wrap.appendChild(el('p', 'escalation-note', note));
+  }
+  if (!level) {
+    wrap.hidden = true;
+  }
+  return wrap;
+}
+
+function renderLegalReview(t, result) {
+  const slot = t.slots && t.slots.legal;
+  if (!slot) return;
+  const steps = Array.isArray(result.steps) ? result.steps : [];
+  const step = [...steps]
+    .reverse()
+    .find(
+      (s) => s.tool === 'legal.review_contract' && s.status === 'succeeded',
+    );
+  const data = step && step.output;
+  if (!data && result.role !== 'legal_contract_reviewer') {
+    slot.hidden = true;
+    slot.replaceChildren();
+    return;
+  }
+  slot.hidden = false;
+  slot.replaceChildren();
+  const panel = el('section', 'reconcile-panel');
+  panel.setAttribute('aria-label', '合同审查结果');
+  const head = el('div', 'reconcile-head');
+  const headMain = el('div', 'reconcile-head-main');
+  headMain.appendChild(el('div', 'reconcile-title', '条款核对结果'));
+  headMain.appendChild(el('span', 'reconcile-verified', '工具实测'));
+  head.appendChild(headMain);
+  if (step && step.step_id) {
+    const auditBtn = el(
+      'button',
+      'btn btn-secondary btn-sm reconcile-audit-btn',
+      '审计留痕',
+    );
+    auditBtn.type = 'button';
+    auditBtn.addEventListener('click', () => openReconcileAudit(step.step_id));
+    head.appendChild(auditBtn);
+  }
+  panel.appendChild(head);
+  if (!data || !data.counts) {
+    panel.appendChild(
+      el(
+        'p',
+        'reconcile-empty',
+        result.status === 'failed'
+          ? '本次未生成条款核对结果；修正输入或权限后重试。'
+          : '本次没有可核验的条款核对工具结果，不能把模型描述当作审查完成。',
+      ),
+    );
+    slot.appendChild(panel);
+    return;
+  }
+  if (data.matching_note) {
+    panel.appendChild(el('p', 'reconcile-empty', data.matching_note));
+  }
+
+  const stats = el('div', 'reconcile-stats');
+  Object.entries(LEGAL_LABELS).forEach(([key, label]) => {
+    const item = el('div', 'reconcile-stat');
+    item.appendChild(el('strong', null, String(data.counts[key] ?? 0)));
+    item.appendChild(el('span', null, label));
+    stats.appendChild(item);
+  });
+  panel.appendChild(stats);
+
+  panel.appendChild(
+    buildEscalationChain(data.escalation_level, data.escalation_note),
+  );
+
+  const diffs = Array.isArray(data.differences_preview)
+    ? data.differences_preview
+    : [];
+  if (diffs.length) {
+    const list = el('div', 'reconcile-diff-list');
+    const listHead = el('div', 'reconcile-diff-head');
+    listHead.appendChild(
+      el(
+        'span',
+        'reconcile-diff-title',
+        `差异明细（${diffs.length}${data.preview_truncated ? '，已截断预览' : ''}）`,
+      ),
+    );
+    list.appendChild(listHead);
+
+    const SHOWN_LIMIT = 20;
+    let expanded = false;
+    const more = el('button', 'reconcile-diff-more');
+    more.type = 'button';
+
+    function renderRows() {
+      list.querySelectorAll('.reconcile-diff-row').forEach((n) => n.remove());
+      const shown = expanded ? diffs : diffs.slice(0, SHOWN_LIMIT);
+      shown.forEach((d) => {
+        const level = LEGAL_LEVEL_BY_STATUS[d.status] || 'warn';
+        const row = el('div', 'reconcile-diff-row');
+        row.dataset.level = level;
+        row.appendChild(el('span', 'reconcile-diff-dot'));
+        const body = el('div', 'reconcile-diff-body');
+        const idLine = el('div');
+        idLine.appendChild(el('span', 'reconcile-diff-id', d.number || ''));
+        idLine.appendChild(
+          el(
+            'span',
+            'reconcile-diff-status',
+            LEGAL_LABELS[d.status] || d.status,
+          ),
+        );
+        body.appendChild(idLine);
+        const parts = [];
+        if (d.incoming_title) parts.push(`来文：${d.incoming_title}`);
+        if (d.playbook_title) parts.push(`标准：${d.playbook_title}`);
+        if (parts.length)
+          body.appendChild(
+            el('div', 'reconcile-diff-detail', parts.join(' · ')),
+          );
+        row.appendChild(body);
+        list.insertBefore(row, more);
+      });
+    }
+
+    more.textContent = expanded
+      ? '收起'
+      : `还有 ${Math.max(diffs.length - SHOWN_LIMIT, 0)} 条，点击展开`;
+    more.hidden = diffs.length <= SHOWN_LIMIT;
+    more.addEventListener('click', () => {
+      expanded = !expanded;
+      more.textContent = expanded
+        ? '收起'
+        : `还有 ${Math.max(diffs.length - SHOWN_LIMIT, 0)} 条，点击展开`;
+      renderRows();
+    });
+    list.appendChild(more);
+    renderRows();
+
+    const redCount = diffs.filter(
+      (d) => (LEGAL_LEVEL_BY_STATUS[d.status] || 'warn') === 'red',
+    ).length;
+    if (redCount > 0) {
+      const note = el('div', 'reconcile-diff-note');
+      note.appendChild(el('span', null, '⚠'));
+      const text = el('span');
+      text.innerHTML = `<strong>${redCount} 项差异需要人工判断</strong>，本工具不判断条款文字差异的法律含义。`;
+      note.appendChild(text);
+      list.appendChild(note);
+    }
+    panel.appendChild(list);
+  } else {
+    panel.appendChild(
+      el('p', 'reconcile-empty', '没有差异记录：双边条款逐字一致。'),
+    );
+  }
+
+  const outputs = el('div', 'reconcile-outputs');
+  outputs.appendChild(el('span', null, '产出文件'));
+  if (data.outputs && data.outputs.csv_path) {
+    const csv = el('code', null, String(data.outputs.csv_path));
+    csv.title = '完整差异 CSV';
+    outputs.appendChild(csv);
+  }
+  if (data.outputs && data.outputs.json_path) {
+    const json = el('code', null, String(data.outputs.json_path));
+    json.title = '可追溯统计 JSON';
+    outputs.appendChild(json);
+  }
+  panel.appendChild(outputs);
+  if (data.preview_truncated) {
+    panel.appendChild(
+      el(
+        'p',
+        'reconcile-truncated',
+        '预览仅展示前 200 条；完整差异以上方 CSV 为准。',
+      ),
+    );
+  }
+  slot.appendChild(panel);
+}
+
+const CROSSCHECK_LABELS = {
+  matched: '勾稽平',
+  mismatch: '勾稽不平',
+  only_in_parent: '仅母公司',
+  only_in_subsidiary: '仅子公司',
+  duplicate_in_parent: '母公司重复编号',
+  duplicate_in_subsidiary: '子公司重复编号',
+};
+// 三色映射：绿=双边之和为零；黄不适用于本垂类——勾稽场景没有"轻微留意"
+// 这一档，只有平/不平的二元事实，所以除"勾稽平"外全部归红，强制人工复核，
+// 不做自动配平、不取平均值掩盖差异（呼应设计规范 §3.4 的硬性规定）。
+const CROSSCHECK_LEVEL_BY_STATUS = {
+  matched: 'ok',
+  mismatch: 'red',
+  only_in_parent: 'red',
+  only_in_subsidiary: 'red',
+  duplicate_in_parent: 'red',
+  duplicate_in_subsidiary: 'red',
+};
+
+function renderCrossCheck(t, result) {
+  const slot = t.slots && t.slots.crosscheck;
+  if (!slot) return;
+  const steps = Array.isArray(result.steps) ? result.steps : [];
+  const step = [...steps]
+    .reverse()
+    .find(
+      (s) =>
+        s.tool === 'accounting.cross_ledger_check' && s.status === 'succeeded',
+    );
+  const data = step && step.output;
+  if (!data && result.role !== 'group_ledger_auditor') {
+    slot.hidden = true;
+    slot.replaceChildren();
+    return;
+  }
+  slot.hidden = false;
+  slot.replaceChildren();
+  const panel = el('section', 'reconcile-panel');
+  panel.setAttribute('aria-label', '跨账套勾稽结果');
+  const head = el('div', 'reconcile-head');
+  const headMain = el('div', 'reconcile-head-main');
+  headMain.appendChild(el('div', 'reconcile-title', '跨账套勾稽结果'));
+  headMain.appendChild(el('span', 'reconcile-verified', '工具实测'));
+  head.appendChild(headMain);
+  if (step && step.step_id) {
+    const auditBtn = el(
+      'button',
+      'btn btn-secondary btn-sm reconcile-audit-btn',
+      '审计留痕',
+    );
+    auditBtn.type = 'button';
+    auditBtn.addEventListener('click', () => openReconcileAudit(step.step_id));
+    head.appendChild(auditBtn);
+  }
+  panel.appendChild(head);
+  if (!data || !data.counts) {
+    panel.appendChild(
+      el(
+        'p',
+        'reconcile-empty',
+        result.status === 'failed'
+          ? '本次未生成勾稽结果；修正输入或权限后重试。'
+          : '本次没有可核验的勾稽工具结果，不能把模型描述当作核对完成。',
+      ),
+    );
+    slot.appendChild(panel);
+    return;
+  }
+  if (data.matching_note) {
+    panel.appendChild(el('p', 'reconcile-empty', data.matching_note));
+  }
+
+  const stats = el('div', 'reconcile-stats');
+  Object.entries(CROSSCHECK_LABELS).forEach(([key, label]) => {
+    const item = el('div', 'reconcile-stat');
+    item.appendChild(el('strong', null, String(data.counts[key] ?? 0)));
+    item.appendChild(el('span', null, label));
+    stats.appendChild(item);
+  });
+  panel.appendChild(stats);
+
+  const diffs = Array.isArray(data.differences_preview)
+    ? data.differences_preview
+    : [];
+  if (diffs.length) {
+    const list = el('div', 'reconcile-diff-list');
+    const listHead = el('div', 'reconcile-diff-head');
+    listHead.appendChild(
+      el(
+        'span',
+        'reconcile-diff-title',
+        `差异明细（${diffs.length}${data.preview_truncated ? '，已截断预览' : ''}）`,
+      ),
+    );
+    list.appendChild(listHead);
+
+    const SHOWN_LIMIT = 20;
+    let expanded = false;
+    const more = el('button', 'reconcile-diff-more');
+    more.type = 'button';
+
+    function renderRows() {
+      list.querySelectorAll('.reconcile-diff-row').forEach((n) => n.remove());
+      const shown = expanded ? diffs : diffs.slice(0, SHOWN_LIMIT);
+      shown.forEach((d) => {
+        const level = CROSSCHECK_LEVEL_BY_STATUS[d.status] || 'red';
+        const row = el('div', 'reconcile-diff-row');
+        row.dataset.level = level;
+        row.appendChild(el('span', 'reconcile-diff-dot'));
+        const body = el('div', 'reconcile-diff-body');
+        const idLine = el('div');
+        idLine.appendChild(
+          el('span', 'reconcile-diff-id', d.counterparty_ref || ''),
+        );
+        idLine.appendChild(
+          el(
+            'span',
+            'reconcile-diff-status',
+            CROSSCHECK_LABELS[d.status] || d.status,
+          ),
+        );
+        body.appendChild(idLine);
+        const parts = [];
+        if (d.parent_amount) parts.push(`母公司：${d.parent_amount}`);
+        if (d.subsidiary_amount) parts.push(`子公司：${d.subsidiary_amount}`);
+        if (d.net_amount) parts.push(`勾稽净额：${d.net_amount}`);
+        if (parts.length)
+          body.appendChild(
+            el('div', 'reconcile-diff-detail', parts.join(' · ')),
+          );
+        row.appendChild(body);
+        list.insertBefore(row, more);
+      });
+    }
+
+    more.textContent = expanded
+      ? '收起'
+      : `还有 ${Math.max(diffs.length - SHOWN_LIMIT, 0)} 条，点击展开`;
+    more.hidden = diffs.length <= SHOWN_LIMIT;
+    more.addEventListener('click', () => {
+      expanded = !expanded;
+      more.textContent = expanded
+        ? '收起'
+        : `还有 ${Math.max(diffs.length - SHOWN_LIMIT, 0)} 条，点击展开`;
+      renderRows();
+    });
+    list.appendChild(more);
+    renderRows();
+
+    const redCount = diffs.filter(
+      (d) => (CROSSCHECK_LEVEL_BY_STATUS[d.status] || 'red') === 'red',
+    ).length;
+    if (redCount > 0) {
+      const note = el('div', 'reconcile-diff-note');
+      note.appendChild(el('span', null, '⚠'));
+      const text = el('span');
+      text.innerHTML = `<strong>${redCount} 项勾稽不平需要人工判断</strong>，系统不会自动配平或取平均值掩盖差异。`;
+      note.appendChild(text);
+      list.appendChild(note);
+    }
+    panel.appendChild(list);
+  } else {
+    panel.appendChild(
+      el('p', 'reconcile-empty', '没有差异记录：双边往来科目勾稽全部平账。'),
+    );
+  }
+
+  const outputs = el('div', 'reconcile-outputs');
+  outputs.appendChild(el('span', null, '产出文件'));
+  if (data.outputs && data.outputs.csv_path) {
+    const csv = el('code', null, String(data.outputs.csv_path));
+    csv.title = '完整差异 CSV';
+    outputs.appendChild(csv);
+  }
+  if (data.outputs && data.outputs.json_path) {
+    const json = el('code', null, String(data.outputs.json_path));
+    json.title = '可追溯统计 JSON';
+    outputs.appendChild(json);
+  }
+  panel.appendChild(outputs);
   if (data.preview_truncated) {
     panel.appendChild(
       el(
@@ -3094,6 +3875,8 @@ function applyResult(taskID, result) {
   // 只在「执行详情」弹层渲染会让 README 那句"任务卡上列"落空。
   renderChanges(t, result);
   renderReconciliation(t, result);
+  renderLegalReview(t, result);
+  renderCrossCheck(t, result);
   // 回复渲染：对话模式已流式实时输出的内容，收尾时定格为最终结果（失败则保留已流出部分），不再重播打字机
   const summaryEl = t.slots.summary;
   const text = result.summary || '';
@@ -3819,6 +4602,36 @@ const AUDIT_LABEL = {
   manual_revert: '用户手动还原',
 };
 
+function auditEntriesHTML(list) {
+  return list
+    .map((e) => {
+      const blocked = e.action === 'denied' || e.action === 'reviewed_block';
+      const t = e.time
+        ? new Date(e.time).toLocaleString('zh-CN', { hour12: false })
+        : '';
+      const detail = e.detail
+        ? `<div class="audit-detail">${esc(e.detail)}</div>`
+        : '';
+      // 只展示哈希片段用于肉眼核对，不是让用户去背整条哈希；
+      // 没有 hash 字段的是功能上线前的历史记录，诚实标注"链外历史"。
+      const hashLine = e.hash
+        ? `<div class="audit-hash">${esc(e.hash.slice(0, 12))}…</div>`
+        : `<div class="audit-hash audit-hash--legacy">链外历史</div>`;
+      return `<div class="audit-item${blocked ? ' audit-item--block' : ''}">
+        <div class="audit-head">
+          <span class="audit-action">${esc(AUDIT_LABEL[e.action] || e.action)}</span>
+          <code>${esc(e.tool)}</code>
+          <span class="audit-risk">${esc(e.risk || '')}</span>
+          ${hashLine}
+        </div>
+        <div class="audit-reason">${esc(e.reason || '')}</div>
+        ${detail}
+        <div class="audit-time">${esc(t)}</div>
+      </div>`;
+    })
+    .join('');
+}
+
 async function loadAudit() {
   const box = $('#audit-list');
   if (!box) return;
@@ -3830,27 +4643,7 @@ async function loadAudit() {
         '<p class="empty-hint">暂无留痕。被拦截、被放行或被审核模型标记的操作会记录在这里。</p>';
       return;
     }
-    box.innerHTML = list
-      .map((e) => {
-        const blocked = e.action === 'denied' || e.action === 'reviewed_block';
-        const t = e.time
-          ? new Date(e.time).toLocaleString('zh-CN', { hour12: false })
-          : '';
-        const detail = e.detail
-          ? `<div class="audit-detail">${esc(e.detail)}</div>`
-          : '';
-        return `<div class="audit-item${blocked ? ' audit-item--block' : ''}">
-        <div class="audit-head">
-          <span class="audit-action">${esc(AUDIT_LABEL[e.action] || e.action)}</span>
-          <code>${esc(e.tool)}</code>
-          <span class="audit-risk">${esc(e.risk || '')}</span>
-        </div>
-        <div class="audit-reason">${esc(e.reason || '')}</div>
-        ${detail}
-        <div class="audit-time">${esc(t)}</div>
-      </div>`;
-      })
-      .join('');
+    box.innerHTML = auditEntriesHTML(list);
   } catch (err) {
     box.innerHTML = `<p class="empty-hint">加载留痕失败：${esc(err.message)}</p>`;
   }
@@ -4614,8 +5407,30 @@ async function saveLLM() {
   });
 }
 
+async function verifyAuditChain() {
+  const btn = $('#audit-verify');
+  const out = $('#audit-verify-result');
+  if (!out) return;
+  if (btn) btn.disabled = true;
+  out.hidden = false;
+  out.textContent = '正在重新计算哈希链…';
+  out.dataset.state = '';
+  try {
+    const data = await api('GET', '/api/security/audit/verify');
+    out.textContent = (data.ok ? '✓ ' : '⚠ ') + (data.note || '');
+    out.dataset.state = data.ok ? 'ok' : 'broken';
+  } catch (err) {
+    out.textContent = '验证失败：' + err.message;
+    out.dataset.state = 'broken';
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 if ($('#audit-refresh'))
   $('#audit-refresh').addEventListener('click', () => loadAudit());
+if ($('#audit-verify'))
+  $('#audit-verify').addEventListener('click', () => verifyAuditChain());
 if ($('#cx-conn-refresh'))
   $('#cx-conn-refresh').addEventListener('click', () => loadConnections());
 
@@ -6285,7 +7100,13 @@ function convoBubble(m) {
     });
     body.appendChild(strip);
   }
-  if (m.role === 'assistant' && m.task_id) appendMsgActs(body, m);
+  if (m.role === 'assistant' && m.task_id) {
+    appendMsgActs(body, m);
+    // 历史对话重新打开时走的是归档消息渲染路径（这个函数），和实时完成
+    // 路径（convoComplete）是两条不同入口——此前只有这条路径漏了对账/
+    // 合同审查/跨账套勾稽三个结果面板，重新打开后它们会直接消失。
+    restoreResultPanels(body, m.task_id);
+  }
   if (m.role === 'assistant' && m.status && m.status !== 'success') {
     const tag = el(
       'span',
@@ -6296,6 +7117,33 @@ function convoBubble(m) {
   }
   wrap.appendChild(body);
   return wrap;
+}
+
+// restoreResultPanels 给归档对话里的一条助手消息补齐三个结果面板——这些
+// 面板需要完整任务结果（steps、role），而历史消息对象本身只带轻量字段，
+// 所以单独向 /api/goals/{taskID} 取一次已经存好的结果，不重新跑工具。
+async function restoreResultPanels(bodyEl, taskID) {
+  let info;
+  try {
+    info = await api('GET', '/api/goals/' + taskID);
+  } catch {
+    return;
+  }
+  const result = info && info.result;
+  if (!result) return;
+  const t = { slots: {} };
+  const makeSlot = (role) => {
+    const slot = el('div');
+    slot.hidden = true;
+    bodyEl.appendChild(slot);
+    t.slots[role] = slot;
+  };
+  makeSlot('reconcile');
+  makeSlot('legal');
+  makeSlot('crosscheck');
+  renderReconciliation(t, result);
+  renderLegalReview(t, result);
+  renderCrossCheck(t, result);
 }
 
 async function openTaskDetail(taskID) {
@@ -6603,6 +7451,14 @@ function convoComplete(taskID, result) {
     reconcileSlot.hidden = true;
     live.bodyEl.appendChild(reconcileSlot);
     renderReconciliation({ slots: { reconcile: reconcileSlot } }, result);
+    const legalSlot = el('div');
+    legalSlot.hidden = true;
+    live.bodyEl.appendChild(legalSlot);
+    renderLegalReview({ slots: { legal: legalSlot } }, result);
+    const crossCheckSlot = el('div');
+    crossCheckSlot.hidden = true;
+    live.bodyEl.appendChild(crossCheckSlot);
+    renderCrossCheck({ slots: { crosscheck: crossCheckSlot } }, result);
     if (cancelled && text && text !== (result.error || '')) {
       live.bodyEl.appendChild(
         el(
@@ -8432,11 +9288,12 @@ const Onboarding = (function () {
   let selectedPlan = null;
   let selectedModel = '';
   let selectedMode = 'auto';
+  let selectedRole = 'general';
 
   function show(step) {
     const overlay = $('#onboarding-overlay');
     overlay.hidden = false;
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       const page = $(`#ob-page-${i}`);
       page.hidden = i !== step;
       const dot = overlay.querySelector(`.onboarding-dot[data-step="${i}"]`);
@@ -8454,6 +9311,9 @@ const Onboarding = (function () {
     }
     if (step === 3) {
       renderModes();
+    }
+    if (step === 4) {
+      renderRoles();
     }
   }
 
@@ -8496,6 +9356,23 @@ const Onboarding = (function () {
           .forEach((b) => b.classList.remove('selected'));
         btn.classList.add('selected');
         selectedMode = btn.dataset.mode;
+      });
+    });
+  }
+
+  // 角色选择只做本机持久化（localStorage），和 gleam-onboarding-done 同样的做法——
+  // 不是跨设备账号级的"默认角色"，只是这台机器下次打开时记住你选的那个。
+  function renderRoles() {
+    const box = $('#ob-roles');
+    if (!box) return;
+    box.querySelectorAll('.onboarding-mode').forEach((btn) => {
+      btn.classList.toggle('selected', btn.dataset.role === selectedRole);
+      btn.addEventListener('click', () => {
+        box
+          .querySelectorAll('.onboarding-mode')
+          .forEach((b) => b.classList.remove('selected'));
+        btn.classList.add('selected');
+        selectedRole = btn.dataset.role;
       });
     });
   }
@@ -8563,6 +9440,17 @@ const Onboarding = (function () {
       } else {
         toast('已保存，但连接测试未通过，可在设置页调整', 'warning');
       }
+      // 角色只做本机记忆：下次打开直接用这个角色，而不是每次都从通用助手开始。
+      // 不写后端，不跨设备同步——跟 gleam-onboarding-done 同一套诚实边界。
+      // 名字直接读被选中按钮上的文案，不去查一个并不存在的全局角色表——
+      // /api/roles 的结果只活在 loadRoles() 的局部变量里，这里拿不到。
+      if (selectedRole && selectedRole !== 'general') {
+        localStorage.setItem('gleam-default-role', selectedRole);
+        const btn = document.querySelector(
+          `#ob-roles .onboarding-mode[data-role="${selectedRole}"] strong`,
+        );
+        selectRole(selectedRole, btn ? btn.textContent : selectedRole);
+      }
       hide();
       loadSettings();
     } catch (err) {
@@ -8594,6 +9482,8 @@ const Onboarding = (function () {
       $('#ob-next-2').onclick = () => show(3);
       $('#ob-back-3').onclick = () => show(2);
       $('#ob-test-btn').onclick = () => testConnection();
+      $('#ob-next-3').onclick = () => show(4);
+      $('#ob-back-4').onclick = () => show(3);
       $('#ob-finish').onclick = () => finish();
       $('#ob-api-key').addEventListener('keydown', (e) => {
         if (e.key === 'Enter') show(3);

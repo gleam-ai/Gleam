@@ -18,6 +18,8 @@
     <link rel="stylesheet" href="/assets/08-ia.css" />
     <link rel="stylesheet" href="/assets/09-visual.css" />
     <link rel="stylesheet" href="/assets/10-shell.css" />
+    <!-- 垂类工作台增强层：只加样式，不改前面任何一层的变量或选择器 -->
+    <link rel="stylesheet" href="/assets/11-vertical.css" />
     <script>
       // 首帧主题引导：在渲染前应用本地保存的皮肤，避免闪烁。
       (function () {
@@ -2621,10 +2623,14 @@
                     <button class="btn btn-secondary btn-sm" id="audit-refresh">
                       刷新
                     </button>
+                    <button class="btn btn-secondary btn-sm" id="audit-verify">
+                      验证哈希链
+                    </button>
                   </div>
                   <p class="field-hint">
                     哪些操作被拦下、哪些被放行、哪些是审核模型加拦的——留痕才能复盘。
                   </p>
+                  <p class="field-hint" id="audit-verify-result" hidden></p>
                   <div id="audit-list" class="geo-list"></div>
                 </div>
 
@@ -4424,6 +4430,7 @@
           <span class="onboarding-dot" data-step="1"></span>
           <span class="onboarding-dot" data-step="2"></span>
           <span class="onboarding-dot" data-step="3"></span>
+          <span class="onboarding-dot" data-step="4"></span>
         </div>
 
         <!-- Step 0: 欢迎 -->
@@ -4534,6 +4541,56 @@
           </div>
           <div class="onboarding-actions">
             <button class="onboarding-btn" id="ob-back-3">上一步</button>
+            <button class="onboarding-btn primary" id="ob-next-3">
+              下一步
+            </button>
+          </div>
+        </div>
+
+        <!-- Step 4: 选一个贴近你工作的角色（可选，随时在composer里改）
+             不是"选产品版本"，只是预选一个默认工作角色，降低第一次用的空白感。
+             选"不确定/先不选"直接走 general，不强加任何身份。 -->
+        <div class="onboarding-page" id="ob-page-4" hidden>
+          <h2 class="onboarding-title">你主要用来做什么</h2>
+          <p class="onboarding-desc">
+            选一个贴近的，默认工作角色会先帮你配好；随时可以在输入框的"工作角色"里改。
+          </p>
+          <div class="onboarding-modes" id="ob-roles">
+            <button
+              type="button"
+              class="onboarding-mode"
+              data-role="finance_reconciler"
+            >
+              <strong>财税 / 代账</strong>
+              <span>本地对账两份交易 CSV，差异逐项可追溯，不猜测方向。</span>
+            </button>
+            <button
+              type="button"
+              class="onboarding-mode"
+              data-role="legal_contract_reviewer"
+            >
+              <strong>律师 / 合同审查</strong>
+              <span
+                >核对来文合同与本所标准条款的编号与文字差异，不判断法律含义。</span
+              >
+            </button>
+            <button
+              type="button"
+              class="onboarding-mode"
+              data-role="group_ledger_auditor"
+            >
+              <strong>集团内审</strong>
+              <span
+                >核对母公司与子公司往来科目勾稽是否平账，不自动配平差异。</span
+              >
+            </button>
+            <button type="button" class="onboarding-mode" data-role="general">
+              <strong>不确定，先用通用助手</strong>
+              <span>随时可以在输入框里切换到更贴近的角色。</span>
+            </button>
+          </div>
+          <div class="onboarding-actions">
+            <button class="onboarding-btn" id="ob-back-4">上一步</button>
             <button class="onboarding-btn primary" id="ob-finish">完成</button>
           </div>
         </div>
