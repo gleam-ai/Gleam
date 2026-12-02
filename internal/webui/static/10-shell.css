@@ -397,6 +397,25 @@ html[data-view="goals"] .cue-deck {
   margin-left: auto;
   font-size: 11px;
 }
+/* 选中垂类角色时快捷卡片联动（2026-12-02）：原来选中垂类只改了输入框
+   左边框+徽标，用户反馈变化范围太小、感受不到"切到了专门场景"。这里
+   不新建视图/路由——只在已有的空状态快捷卡片列表里，把匹配当前角色
+   的那张卡片提亮，其余的淡化，保持"同一个壳子，换一套提示"的轻量
+   架构，只是让这次换的东西看得见。 */
+.empty-entries .quick-card.quick-card--match {
+  border-top-color: rgba(var(--accent-rgb) / 0.4);
+  background: rgba(var(--accent-rgb) / 0.06);
+  border-radius: var(--radius-sm);
+}
+.empty-entries .quick-card.quick-card--match strong {
+  color: var(--color-accent);
+}
+.empty-entries .quick-card.quick-card--dim {
+  opacity: 0.4;
+}
+.empty-entries .quick-card.quick-card--dim:hover {
+  opacity: 0.7;
+}
 .role-picker {
   position: relative;
   margin-bottom: 12px;
@@ -436,6 +455,34 @@ html[data-view="goals"] .cue-deck {
   border: 0;
   border-radius: 5px;
   padding: 8px;
+}
+/* 角色下拉里的线描图标：和 ICONS 字典同一套风格（24x24 viewBox、
+   currentColor、圆端点），只是缩到 16px 做行内小图标，不单独起一套
+   视觉语言。选中态复用 .expert-tag[aria-checked="true"] 已有的强调色，
+   图标会跟着文字一起变色，不用再写一条选中态规则。 */
+.role-picker .expert-tag-icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  display: flex;
+  color: var(--color-fg-muted);
+}
+.role-picker .expert-tag-icon svg {
+  width: 100%;
+  height: 100%;
+}
+.role-picker .expert-tag[aria-checked="true"] .expert-tag-icon {
+  color: var(--color-accent);
+}
+/* 分组标签："垂类专员" 这行——细字号+字间距+顶部分隔线，和设置页里
+   已有的分组标题同一套克制风格，不是新发明一种视觉元素。 */
+.role-picker .expert-divider {
+  margin: 6px 4px 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-border);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  color: var(--color-fg-faint);
 }
 .composer-heading {
   display: none;

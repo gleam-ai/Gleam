@@ -13,6 +13,11 @@ type ExpertRole struct {
 	OutputFormat    string   `json:"output_format,omitempty"`
 	Tools           []string `json:"tools,omitempty"`
 	ModelTier       string   `json:"model_tier,omitempty"`
+	// Vertical 标记这个角色是不是财税/法务/会计这类垂类专员角色——前端据此把
+	// 角色选择器分成"通用"与"垂类专员"两组展示，而不是在 JS 里硬编码一份
+	// role id 清单（硬编码清单会在新增垂类角色时悄悄漏掉，这里由声明角色的
+	// 同一处数据直接携带分组真相）。
+	Vertical bool `json:"vertical,omitempty"`
 }
 
 const (
@@ -117,6 +122,7 @@ var BuiltinRoles = []ExpertRole{
 		OutputFormat:    "先给对账统计，再列关键差异与产出路径；差额标注右减左；金额注明币种口径由用户确认；需要人工核实的异常单独列出。",
 		Tools:           []string{"finance.reconcile_csv", "file.list", "reply"},
 		ModelTier:       TierOffice,
+		Vertical:        true,
 	},
 	{
 		ID:          "legal_contract_reviewer",
@@ -134,6 +140,7 @@ var BuiltinRoles = []ExpertRole{
 			"不确定的编号写法差异单独列出，不代入「相同条款」统计。",
 		Tools:     []string{"legal.review_contract", "file.list", "reply"},
 		ModelTier: TierOffice,
+		Vertical:  true,
 	},
 	{
 		ID:          "group_ledger_auditor",
@@ -151,6 +158,7 @@ var BuiltinRoles = []ExpertRole{
 			"不只写差额；重复编号的记录单独列出，不纳入勾稽平统计。",
 		Tools:     []string{"accounting.cross_ledger_check", "file.list", "reply"},
 		ModelTier: TierOffice,
+		Vertical:  true,
 	},
 	{
 		ID:          "ops",

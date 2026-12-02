@@ -63,6 +63,32 @@ const ICONS = {
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
 };
 
+// ROLE_ICON_SVG 给角色选择器每一项配一个线描图标,风格与上面 ICONS 一致
+// （24x24、currentColor、stroke-width 2、圆端点），不是另起一套视觉语言。
+// 没有命中的角色 id 落到 default：一个中性圆圈，不会因为新增角色忘记
+// 加图标而整行渲染缺失。
+const ROLE_ICON_SVG = {
+  general:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="3.3"/><path d="M5 20c0-3.6 3-5.8 7-5.8s7 2.2 7 5.8"/></svg>',
+  analyst:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V13M10 20V6M16 20v-9"/><path d="M2 20h20"/></svg>',
+  writer:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5z"/></svg>',
+  coder:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18-5-6 5-6M15 6l5 6-5 6"/></svg>',
+  pm: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="6" width="14" height="15" rx="2"/><path d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1z"/><path d="M9 12h6M9 16h6"/></svg>',
+  researcher: ICONS.search,
+  ops: ICONS.gear,
+  finance_reconciler:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
+  legal_contract_reviewer:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="1.2"/><path d="m9 13 2 2 4-4"/></svg>',
+  group_ledger_auditor:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2 8l10 5 10-5-10-5z"/><path d="M2 13l10 5 10-5"/></svg>',
+  default:
+    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/></svg>',
+};
+
 const shorten = (s, n) => {
   const r = [...String(s == null ? '' : s)];
   return r.length <= n
@@ -7785,6 +7811,38 @@ document.addEventListener('click', (event) => {
   if (!rolePicker.contains(event.target)) rolePicker.open = false;
 });
 
+// roleVerticalMap 记住每个角色 id 是不是垂类专员——renderExpertTags 拿到
+// 后端真实的 r.vertical 时顺手填进来，selectRole 据此决定要不要在输入框
+// 区域露出"垂类"提示。選分组用的是同一份数据，这里不重复定义规则。
+const roleVerticalMap = {};
+
+// applyRoleVisual 只做一件事：让"当前选的是垂类专员角色"这件事在输入框
+// 区域本身可见，而不是只能从角色下拉里一条分隔线分辨出来——composer 卡片
+// 左侧出现一条强调色竖线，summary 旁露出"垂类"徽标。unknown 角色（map
+// 里查不到）按非垂类处理，不臆断。
+//
+// 同时联动首页空状态的快捷卡片列表（2026-12-02）：只改输入框边框被反馈
+// "变化范围太小、感受不到切到了专门场景"。这里把 .quick-card[data-role]
+// 里匹配当前角色的那一张提亮，其余淡化——不是新开一个视图，只是让已有
+// 的快捷入口跟着当前角色换重点。没有任何卡片匹配时（通用角色，或还没
+// 加对应卡片的垂类角色）全部清空高亮/淡化状态，不强行点亮一张不相关
+// 的卡片。
+function applyRoleVisual(id) {
+  const composer = $('#composer');
+  const badge = $('#role-vertical-badge');
+  const isVertical = !!roleVerticalMap[id];
+  if (composer)
+    composer.classList.toggle('composer--vertical-role', isVertical);
+  if (badge) badge.hidden = !isVertical;
+  const cards = document.querySelectorAll('.empty-entries .quick-card');
+  const hasMatch = Array.from(cards).some((c) => c.dataset.role === id);
+  cards.forEach((c) => {
+    const matches = hasMatch && c.dataset.role === id;
+    c.classList.toggle('quick-card--match', matches);
+    c.classList.toggle('quick-card--dim', hasMatch && !matches);
+  });
+}
+
 function selectRole(id, name) {
   currentRole = id;
   if (name) $('#role-current').textContent = name;
@@ -7797,12 +7855,16 @@ function selectRole(id, name) {
       );
     });
   }
+  applyRoleVisual(id);
 }
 
 function renderExpertTags(roles) {
   if (!expertBar) return;
   expertBar.innerHTML = '';
   roles.forEach((r) => {
+    roleVerticalMap[r.id] = !!r.vertical;
+  });
+  const renderOne = (r) => {
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.className = 'expert-tag';
@@ -7811,7 +7873,9 @@ function renderExpertTags(roles) {
     btn.dataset.role = r.id;
     btn.title = r.description || r.name;
     btn.innerHTML =
-      '<span class="expert-tag-dot" aria-hidden="true"></span>' +
+      '<span class="expert-tag-icon" aria-hidden="true">' +
+      (ROLE_ICON_SVG[r.id] || ROLE_ICON_SVG.default) +
+      '</span>' +
       '<span>' +
       esc(r.name) +
       '</span>';
@@ -7821,7 +7885,24 @@ function renderExpertTags(roles) {
       $('#role-picker summary').focus();
     });
     expertBar.appendChild(btn);
-  });
+  };
+  // 按后端真实携带的 vertical 标记分组展示，不在前端硬编码一份角色 id
+  // 清单——新增垂类角色时只要 roles.go 里标了 Vertical:true，这里自动
+  // 归到对应分组，不需要同步改两处。
+  const general = roles.filter((r) => !r.vertical);
+  const vertical = roles.filter((r) => r.vertical);
+  general.forEach(renderOne);
+  // 角色列表是异步到达的：页面刚加载、或首次引导刚选完角色时，composer
+  // 上的视觉状态可能是在 roleVerticalMap 填好之前设置的，这里重新套用一次，
+  // 保证不会因为到达顺序而漏掉"选中的其实是垂类角色"这个真相。
+  applyRoleVisual(currentRole);
+  if (vertical.length) {
+    const divider = document.createElement('div');
+    divider.className = 'expert-divider';
+    divider.textContent = '垂类专员';
+    expertBar.appendChild(divider);
+    vertical.forEach(renderOne);
+  }
 }
 
 async function loadRoles() {
