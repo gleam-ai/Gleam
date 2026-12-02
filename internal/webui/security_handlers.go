@@ -4,9 +4,32 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
+	"gleam/internal/agent"
 	"gleam/internal/harness/safety"
 )
+
+// toolTLP 是我们自己对工具类别敏感度的判断，不是任何外部数据分级标准
+// （如 Purview TLP）的复制——目的是给审计时间轴里已经真实发生的调用
+// 贴一个粗粒度标签，方便按敏感度筛选，而不是凭空发明一套"数据分级"
+// 场景。分级依据：是否直接触碰客户/合同/账套身份数据、是否读取剪贴板
+// 这类内容不可预知的本机私有数据、是否对外发起网络请求。
+func toolTLP(tool string) string {
+	switch tool {
+	case "finance.reconcile_csv", "legal.review_contract", "accounting.cross_ledger_check",
+		"desktop.clipboard.read":
+		return "red"
+	case "web.fetch":
+		return "amber"
+	case "reply":
+		return "green"
+	default:
+		// file.*/shell.*/schedule.*/memory.* 等：留在本机，具体敏感度因
+		// 参数而异，无法只凭工具名一刀切，归入默认档而不是臆断。
+		return "amber"
+	}
+}
 
 func (s *Server) handleSecurityAudit(w http.ResponseWriter, r *http.Request) {
 	limit := 50
@@ -15,12 +38,17 @@ func (s *Server) handleSecurityAudit(w http.ResponseWriter, r *http.Request) {
 			limit = n
 		}
 	}
+	tlpFilter := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("tlp")))
 	var entries []map[string]any
 	var lastAppendErr string
 	var lastSyncWarning string
 	var auditHalted bool
 	if s.Agent != nil && s.Agent.Gate != nil {
 		for _, e := range s.Agent.Gate.RecentAudit(limit) {
+			tlp := toolTLP(e.Tool)
+			if tlpFilter != "" && tlpFilter != "all" && tlpFilter != tlp {
+				continue
+			}
 			entries = append(entries, map[string]any{
 				"time":       e.Time,
 				"tool":       e.Tool,
@@ -35,6 +63,9 @@ func (s *Server) handleSecurityAudit(w http.ResponseWriter, r *http.Request) {
 				// 记录没有值，前端据此区分"链外历史"与"可验证"两种状态。
 				"hash":      e.Hash,
 				"prev_hash": e.PrevHash,
+				// tlp 是本文件自定义的粗粒度敏感度标签，仅用于筛选展示，
+				// 不是任何官方合规分级结果。
+				"tlp": tlp,
 			})
 		}
 		// 落盘失败不该只悄悄留在内存里：暴露出来，让调用方至少能提示用户
@@ -128,5 +159,41 @@ func (s *Server) handleSecurityAuditVerify(w http.ResponseWriter, r *http.Reques
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok": result.OK, "checked": result.Checked, "broken_at": result.BrokenAt, "note": note, "source": source,
+	})
+}
+
+// handleSecurityRoleScope 对照每个角色在 roles.go 里声明的工具范围，和
+// 最近归档任务里这个角色实际调用过的工具——落差（drift）是真实发生过
+// 的调用，不是推测。同时附上用户手动调整过的工具权限覆盖（策略覆盖），
+// 两者合起来是银行垂类原型里"Agent 权限治理"场景在单机单用户架构下
+// 的诚实对应版本：没有多租户、没有具名身份目录，只有"这个角色本该做
+// 什么、实际做了什么"。
+func (s *Server) handleSecurityRoleScope(w http.ResponseWriter, r *http.Request) {
+	if s.Agent == nil {
+		writeJSON(w, http.StatusOK, map[string]any{"roles": []any{}, "overrides": []any{}})
+		return
+	}
+	limit := 200
+	if v := r.URL.Query().Get("limit"); v != "" {
+		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 500 {
+			limit = n
+		}
+	}
+	report, skipped, err := agent.RoleScopeReport(s.Agent.Config().DataDir, limit)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "角色范围统计失败：%v", err)
+		return
+	}
+	overrides := []map[string]any{}
+	if s.Agent.Gate != nil {
+		for name, perm := range s.Agent.Gate.ListToolPermissionOverrides() {
+			overrides = append(overrides, map[string]any{"tool": name, "permission": perm.String()})
+		}
+	}
+	if report == nil {
+		report = []agent.RoleScopeEntry{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"roles": report, "scanned_skipped": skipped, "overrides": overrides,
 	})
 }
