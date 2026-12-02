@@ -2631,7 +2631,62 @@
                     哪些操作被拦下、哪些被放行、哪些是审核模型加拦的——留痕才能复盘。
                   </p>
                   <p class="field-hint" id="audit-verify-result" hidden></p>
+                  <div class="tlp-filter-row" id="audit-tlp-filter">
+                    <button
+                      class="tlp-chip tlp-chip--sel"
+                      type="button"
+                      data-tlp="all"
+                    >
+                      全部
+                    </button>
+                    <button
+                      class="tlp-chip tlp-chip--red"
+                      type="button"
+                      data-tlp="red"
+                    >
+                      <span class="tlp-chip-dot"></span>高敏感
+                    </button>
+                    <button
+                      class="tlp-chip tlp-chip--amber"
+                      type="button"
+                      data-tlp="amber"
+                    >
+                      <span class="tlp-chip-dot"></span>内部
+                    </button>
+                    <button
+                      class="tlp-chip tlp-chip--green"
+                      type="button"
+                      data-tlp="green"
+                    >
+                      <span class="tlp-chip-dot"></span>可对外
+                    </button>
+                  </div>
+                  <p class="field-hint" style="margin-top: 4px">
+                    分级是本机按工具名做的粗粒度判断（哪些工具会碰客户/合同/账套身份数据），不是官方合规标签。
+                  </p>
                   <div id="audit-list" class="geo-list"></div>
+                </div>
+
+                <div
+                  class="card card--glass"
+                  style="margin-top: var(--space-4)"
+                >
+                  <div class="card-header">
+                    <h2 class="section-title" style="margin: 0">
+                      角色权限范围
+                    </h2>
+                    <button
+                      class="btn btn-secondary btn-sm"
+                      id="role-scope-refresh"
+                      type="button"
+                    >
+                      刷新
+                    </button>
+                  </div>
+                  <p class="field-hint">
+                    每个角色在设置里声明了该用哪些工具；这里对照它名下的任务实际调用过什么——落差不代表出了问题，只代表值得你看一眼。
+                  </p>
+                  <div id="role-scope-list" class="geo-list"></div>
                 </div>
 
                 <div

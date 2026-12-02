@@ -115,6 +115,7 @@ func (s *Server) routes() http.Handler {
 
 	mux.HandleFunc("GET /api/security/audit", s.handleSecurityAudit)
 	mux.HandleFunc("GET /api/security/audit/verify", s.handleSecurityAuditVerify)
+	mux.HandleFunc("GET /api/security/role-scope", s.handleSecurityRoleScope)
 
 	mux.HandleFunc("GET /api/connections", s.handleConnections)
 

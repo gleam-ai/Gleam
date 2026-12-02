@@ -510,6 +510,19 @@ func (g *Gate) OverrideOf(name string) (types.Permission, bool) {
 	return p, ok
 }
 
+// ListToolPermissionOverrides 返回用户在设置里手动调整过的工具权限覆盖
+// （只含显式设置过的条目，不含工具自身默认权限）。角色范围面板据此展示
+// "策略覆盖"，不重新发明一套记忆机制——这里就是 toolPerm 本身。
+func (g *Gate) ListToolPermissionOverrides() map[string]types.Permission {
+	g.mu.RLock()
+	defer g.mu.RUnlock()
+	out := make(map[string]types.Permission, len(g.toolPerm))
+	for k, v := range g.toolPerm {
+		out[k] = v
+	}
+	return out
+}
+
 func (g *Gate) SetAuditPath(p string) {
 	if g == nil {
 		return
