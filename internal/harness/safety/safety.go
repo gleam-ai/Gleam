@@ -38,9 +38,14 @@ type Gate struct {
 	// 直接丢弃——留在这里供人工发现与恢复，不混入哈希链参与校验。
 	lastAppendErr error
 	failedAppends []AuditEntry
-	pendingMu     sync.Mutex
-	pending       []PendingApproval
-	pendingPath   string
+	// lastSyncWarning 记录"数据已写入但未确认落盘持久化"的最近一次 Sync
+	// 错误，和 lastAppendErr（数据根本没写入）分开追踪——这两者的严重
+	// 程度不同：前者只是极小概率在硬件断电时丢失这一条，正常重启能看到
+	// 它；后者是这条记录从未进入文件，必须阻止哈希链往前走。
+	lastSyncWarning error
+	pendingMu       sync.Mutex
+	pending         []PendingApproval
+	pendingPath     string
 }
 
 func New(mode string, trustedTools, trustedPaths, workspaceRoots []string, approvalTimeout time.Duration) *Gate {
@@ -593,7 +598,8 @@ func (g *Gate) Record(e AuditEntry) {
 		// 哈希就放开锁——否则两个并发的 Record 调用可能按 A、B 顺序算出
 		// 哈希，却按 B、A 顺序写入文件，让哈希链在磁盘上"看起来"断裂，
 		// 而代码本身其实没有被篡改。
-		if err := g.appendAuditLineLocked(path, e); err != nil {
+		written, syncErr, err := g.appendAuditLineLocked(path, e)
+		if !written {
 			// 落盘失败：绝不让 lastHash 往前走，否则下一条成功写入的记录
 			// 会引用一条实际上不存在于文件里的哈希，造成永久性断链。
 			// 把这条记录单独留存供人工核实与恢复，不混入哈希链参与校验，
@@ -604,6 +610,14 @@ func (g *Gate) Record(e AuditEntry) {
 				g.failedAppends = append([]AuditEntry(nil), g.failedAppends[len(g.failedAppends)-auditCap:]...)
 			}
 			return
+		}
+		if syncErr != nil {
+			// Write 已经成功，字节已经在文件里；Sync 只是没能确认"硬件
+			// 断电也不丢"这层更强的持久化保证，不代表这条记录没被记上。
+			// 必须继续推进 lastHash——如果在这里也当失败处理，磁盘上会
+			// 出现一条"没被哈希链追踪"的记录，下一条成功记录引用的
+			// PrevHash 就对不上它，校验会误报链条断裂。
+			g.lastSyncWarning = syncErr
 		}
 	}
 	g.lastHash = e.Hash
@@ -622,6 +636,19 @@ func (g *Gate) LastAppendError() error {
 	g.auditMu.Lock()
 	defer g.auditMu.Unlock()
 	return g.lastAppendErr
+}
+
+// LastSyncWarning 返回最近一次"数据已写入但未确认落盘持久化"的 Sync 错误
+// （从未出现过则为 nil）。这类异常不影响哈希链的逻辑一致性——记录已经
+// 推进了 lastHash、也在展示列表里——只代表失去了"硬件断电也不丢"这层
+// 更强的持久化保证，值得暴露给用户，但不等同于记录丢失。
+func (g *Gate) LastSyncWarning() error {
+	if g == nil {
+		return nil
+	}
+	g.auditMu.Lock()
+	defer g.auditMu.Unlock()
+	return g.lastSyncWarning
 }
 
 // FailedAppends 返回因落盘失败而未进入哈希链、仍留存待人工核实的记录。
@@ -651,25 +678,30 @@ func (g *Gate) RecordEgress(kind, host string, nbytes int) {
 // 绑定在同一把锁下，确保并发的 Record 调用在磁盘上的落盘顺序永远和它们
 // 算哈希的顺序一致。返回真实错误而不是静默吞掉——调用方据此决定是否推进
 // lastHash，写失败时绝不能假装"已经记上了"。
-func (g *Gate) appendAuditLineLocked(path string, e AuditEntry) error {
+//
+// written 和 syncErr 是两种不同严重程度的结果，必须分开返回：Write 成功
+// 后字节已经进入文件，任何读取者（包括重启后的 LoadAuditLog）都会看到它；
+// Sync 失败只是丢失了"硬件断电也不丢数据"这一层更强的持久化保证，不代表
+// 这条记录没被记上。如果把 Sync 失败也当作整体失败处理、不推进 lastHash，
+// 磁盘文件里就会出现一条"没被哈希链追踪"的记录，下一条成功记录会引用
+// 错误的 PrevHash，校验时报告链条断裂——而实际上没有任何人篡改过任何东西。
+func (g *Gate) appendAuditLineLocked(path string, e AuditEntry) (written bool, syncErr error, err error) {
 	data, err := json.Marshal(e)
 	if err != nil {
-		return err
+		return false, nil, err
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+		return false, nil, err
 	}
 	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
-		return err
+		return false, nil, err
 	}
 	defer f.Close()
 	if _, err := f.Write(append(data, '\n')); err != nil {
-		return err
+		return false, nil, err
 	}
-	// Sync 确保"已记录"对应真正落盘，不是还停在系统缓冲区里；
-	// 这是哈希链敢说"durable"的前提。
-	return f.Sync()
+	return true, f.Sync(), nil
 }
 
 // AuditChainResult 是哈希链验证的结果：OK 为假时，BrokenAt 指出按时间正序
@@ -756,7 +788,11 @@ func LoadAuditLogStrict(path string) ([]AuditEntry, error) {
 	defer f.Close()
 	var out []AuditEntry
 	sc := bufio.NewScanner(f)
-	sc.Buffer(make([]byte, 0, 64*1024), 1024*1024)
+	// Detail 字段（审批备注）理论上可以很大，json.Marshal 对 <、>、& 这类
+	// 字符还会再膨胀（每个字符变成 6 字节转义），最坏情况下一行可能远超
+	// 1MiB；上限设太小会让一条合法的大备注被误判成"这一行解析失败"，
+	// 牵连到本来完全正常的整段校验。16MiB 留出远超常见用量的余量。
+	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	lineNo := 0
 	for sc.Scan() {
 		lineNo++

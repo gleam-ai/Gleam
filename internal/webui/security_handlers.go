@@ -17,6 +17,7 @@ func (s *Server) handleSecurityAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	var entries []map[string]any
 	var lastAppendErr string
+	var lastSyncWarning string
 	if s.Agent != nil && s.Agent.Gate != nil {
 		for _, e := range s.Agent.Gate.RecentAudit(limit) {
 			entries = append(entries, map[string]any{
@@ -40,6 +41,12 @@ func (s *Server) handleSecurityAudit(w http.ResponseWriter, r *http.Request) {
 		if err := s.Agent.Gate.LastAppendError(); err != nil {
 			lastAppendErr = err.Error()
 		}
+		// Sync 失败和真正的写失败严重程度不同——这条记录已经真实写入文件、
+		// 推进了哈希链，只是没能确认"硬件断电也不丢"这层更强的持久化
+		// 保证，单独暴露，不要和 last_append_error 混在一起误导用户。
+		if err := s.Agent.Gate.LastSyncWarning(); err != nil {
+			lastSyncWarning = err.Error()
+		}
 	}
 	if entries == nil {
 		entries = []map[string]any{}
@@ -47,6 +54,9 @@ func (s *Server) handleSecurityAudit(w http.ResponseWriter, r *http.Request) {
 	resp := map[string]any{"count": len(entries), "entries": entries}
 	if lastAppendErr != "" {
 		resp["last_append_error"] = lastAppendErr
+	}
+	if lastSyncWarning != "" {
+		resp["last_sync_warning"] = lastSyncWarning
 	}
 	writeJSON(w, http.StatusOK, resp)
 }
