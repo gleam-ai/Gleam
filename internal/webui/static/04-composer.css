@@ -17,6 +17,31 @@ html[data-theme] .composer:focus-within {
   border-color: rgba(var(--accent-rgb) / 0.45);
   box-shadow: none;
 }
+/* 选中垂类专员角色时的视觉存在感（2026-12-02）：原来角色下拉里"垂类专员"
+   只靠一条分隔线和通用角色区分，选中后输入框本身毫无变化，用户反馈
+   "看起来像通用角色列表里的一个选项"。这里不新建一套视觉语言——复用
+   已有的 accent 强调色（:focus-within 同一个变量），只在输入框左侧
+   加一条竖线，提示"当前这次任务绑定了一个专门角色"，克制，不花哨。
+   !important 是必须的：10-shell.css 的 `#view-goals > .composer` 用
+   border 简写整体复位四条边，它的 ID 选择器优先级天然高于这里的 class
+   选择器，文件加载顺序救不回来——这是本仓库里对抗更具体基础规则的
+   同一种已有做法（参见 06-features.css:1392 的 hidden 覆盖）。 */
+html[data-theme] .composer.composer--vertical-role {
+  border-left: 3px solid var(--color-accent) !important;
+}
+.role-vertical-badge {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: var(--radius-full);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-accent);
+  background: rgba(var(--accent-rgb) / 0.12);
+  vertical-align: middle;
+}
 /* 顶部居中的小把手：94×6，压在上边框上。
    原来是纯装饰的伪元素（拖不动），现在换成真元素：外面一层 12px 热区，
    指针不必精确压在那 6px 上；按住上下拖改输入区高度，双击恢复跟随内容。 */
