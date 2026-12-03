@@ -18,6 +18,8 @@ import (
 	"gleam/internal/agent/tools/cua"
 	"gleam/internal/buildinfo"
 	"gleam/internal/config"
+	"gleam/internal/tools/browser"
+
 	"gleam/internal/harness/auth"
 	"gleam/internal/harness/conversation"
 	"gleam/internal/harness/credentials"
@@ -390,6 +392,9 @@ func buildRuntime(configPath, workspace, dataDir string, mockLLM bool, mockScrip
 	reg.MustRegister(std.NewAgentDelegate(a))
 	reg.MustRegister(std.NewSessionSearch(convoStore))
 	reg.MustRegister(cua.NewComputerUse())
+	browserTool := browser.NewBrowserUse()
+	browserTool.OnEgress = func(host string, nbytes int) { gate.RecordEgress("browser_use", host, nbytes) }
+	reg.MustRegister(browserTool)
 	imageTool := imagetools.NewGenerate(
 		func(ctx context.Context) (string, string, string, error) {
 			return a.ImageLLMTarget()

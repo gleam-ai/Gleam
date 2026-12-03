@@ -135,6 +135,11 @@ func (t *PersistentShellTool) Description() string {
 	return "在持久 Shell 中执行命令：同一任务内多次调用会保留 cd 后的工作目录。适合 'cd xxx && npm install && npm test' 这类连续操作。"
 }
 func (t *PersistentShellTool) Permission() types.Permission { return types.PermissionFullAccess }
+
+// Command implements types.CommandAware (see shell.Tool.Command for why).
+func (t *PersistentShellTool) Command(args map[string]any) string {
+	return toolutil.Str(args, "command")
+}
 func (t *PersistentShellTool) Schema() map[string]any {
 	return toolutil.Schema("持久 Shell 执行", []string{"command"}, map[string]any{
 		"command":     toolutil.SchemaProp("要执行的命令", "string"),

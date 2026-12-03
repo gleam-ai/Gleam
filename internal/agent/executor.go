@@ -585,7 +585,11 @@ func panicBrief(p any) string {
 
 func (e *Executor) adjudicate(ctx context.Context, tool types.Tool, args map[string]any, preApproved, review bool) safety.Decision {
 	dec := e.Gate.EvaluateStepIn(ctx, tool, args, preApproved)
-	if !review || dec.NeedApproval || dec.Risk == "low" || e.Reviewer == nil {
+	// A Blocked decision has no approval channel; it must never be handed to
+	// the reviewer model, whose only possible effect here would be to flip
+	// NeedApproval to true and accidentally open one. Check it ahead of the
+	// other guards, not folded into them.
+	if !review || dec.Blocked || dec.NeedApproval || dec.Risk == "low" || e.Reviewer == nil {
 		return dec
 	}
 	if ok, why := e.Reviewer.Review(e.Goal, tool.Name(), args); !ok {
@@ -795,11 +799,28 @@ func (e *Executor) runStep(ctx context.Context, state *execState, step types.Ste
 			return false
 		}
 		dec := e.adjudicate(ctx, tool, args, pre, true)
+		if dec.Blocked {
+			if e.Gate != nil {
+				e.Gate.Record(safety.AuditEntry{
+					Tool: step.Tool, Risk: dec.Risk, Action: "blocked",
+					Reason: dec.Reason, RequestID: step.ID,
+				})
+			}
+			r.Status, r.ErrorKind, r.Error = types.StepFailed, types.ErrPermission, dec.Reason
+			return false
+		}
 		var denialKeys []string
 		for _, p := range dec.Outside {
 			denialKeys = append(denialKeys, fmt.Sprintf("%t:%s", readOnlyTool, p))
 		}
-		if e.Gate.CanTrustForSession(tool.Name()) {
+		// Session-trust denial caching only ever applies to the L1-
+		// downgraded case (see sessionTrustTools in safety.go): computer_use
+		// and browser_use are trusted for the session, but only their L1
+		// actions (screenshot/navigate/read/close) reach that downgrade --
+		// click/type stay at L2 ("high"). Caching a "tool:"+name denial for
+		// an L2 rejection would silently auto-deny a later, unrelated L2
+		// call (e.g. a second click) without ever asking again.
+		if e.Gate.CanTrustForSession(tool.Name()) && dec.Risk != "high" {
 			denialKeys = append(denialKeys, "tool:"+tool.Name())
 		}
 		state.grants.mu.Lock()

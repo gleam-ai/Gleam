@@ -29,6 +29,12 @@ const (
 	PermissionReadOnly Permission = iota
 	PermissionUserApproved
 	PermissionFullAccess
+	// PermissionForbidden (L3) marks a call the Gate refuses outright: there
+	// is no approval channel for it, unlike the other three classes. A tool
+	// rarely needs to return this itself -- the real L3 enforcement is the
+	// Gate's own path/command checks (internal/harness/safety), which fire
+	// regardless of what a tool declares, so a tool cannot opt itself out.
+	PermissionForbidden
 )
 
 func (p Permission) String() string {
@@ -37,8 +43,10 @@ func (p Permission) String() string {
 		return "readonly"
 	case PermissionUserApproved:
 		return "user_approved"
-	default:
+	case PermissionFullAccess:
 		return "full_access"
+	default:
+		return "forbidden"
 	}
 }
 
@@ -52,6 +60,14 @@ type Tool interface {
 
 type PathAware interface {
 	Paths(ctx context.Context, args map[string]any) []string
+}
+
+// CommandAware lets a shell-like tool expose the literal command line it is
+// about to run, the same way PathAware exposes file paths, so the Gate can
+// apply lexical hard-block checks (L3) before execution. A tool that does not
+// implement this is simply not checked this way.
+type CommandAware interface {
+	Command(args map[string]any) string
 }
 
 // ArgPermission lets a tool lower its own permission class for arguments
