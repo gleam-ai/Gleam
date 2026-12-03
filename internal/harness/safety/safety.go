@@ -11,6 +11,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"sync"
@@ -107,6 +108,18 @@ var sessionTrustTools = map[string]bool{
 	"memory.save":            true,
 	"prompt.run":             true,
 	"agent.delegate":         true,
+	// computer_use's screenshot action is downgraded to L1 via its
+	// PermissionForArgs (see internal/agent/tools/cua); trusting the tool for
+	// the session only ever reaches that downgraded case. click/type_text/
+	// open_app stay at the tool's L2 default, which this map cannot bypass --
+	// risk=="high" returns mandatory approval before the trusted-tool check
+	// in evaluate() is even reached.
+	"computer_use": true,
+	// Same split for browser_use (internal/tools/browser): navigate/read/
+	// screenshot/close are downgraded to L1 via PermissionForArgs and can be
+	// trusted for the session once approved; click/type stay at L2 and this
+	// map cannot reach them for the same reason as computer_use above.
+	"browser_use": true,
 }
 
 func (g *Gate) CanTrustForSession(name string) bool {
@@ -129,6 +142,10 @@ type Decision struct {
 	NeedApproval bool
 	Risk         string
 	Reason       string
+	// Blocked marks an L3 hard block: the Gate refuses the call outright and
+	// no approval channel exists for it. A caller must never route a Blocked
+	// decision through the approval flow -- check this before NeedApproval.
+	Blocked bool
 	// Approved paths become exact execution roots, never their parent directories.
 	Outside []string
 }
@@ -179,6 +196,23 @@ func (g *Gate) EvaluateStepIn(ctx context.Context, t types.Tool, args map[string
 func (g *Gate) evaluate(ctx context.Context, t types.Tool, args map[string]any, preApproved bool) Decision {
 	perm := g.permissionFor(t, args)
 	paths := g.pathsOf(ctx, t, args)
+	// L3 hard block runs before anything else and before the permission
+	// class is even consulted: it has no approval channel, so it cannot be
+	// softened by preApproved, session trust, or a tool's own declared
+	// class. Read and write are both covered here -- unlike filterSensitive
+	// below (which still allows access after one approval, e.g. editing a
+	// legitimate .env), everything matched here has no legitimate reason
+	// for an agent to touch at all.
+	if blocked := g.filterForbidden(ctx, paths); len(blocked) > 0 {
+		return Decision{Blocked: true, Risk: "blocked", Reason: "触碰系统禁止访问的路径（无审批通道）：" + briefPaths(blocked)}
+	}
+	if ca, ok := t.(types.CommandAware); ok {
+		if cmd := strings.TrimSpace(ca.Command(args)); cmd != "" {
+			if why := forbiddenCommand(cmd); why != "" {
+				return Decision{Blocked: true, Risk: "blocked", Reason: "命令被硬性拦截（无审批通道）：" + why}
+			}
+		}
+	}
 	outside := g.filterOutside(ctx, paths)
 	sensitive := g.filterSensitive(ctx, paths)
 
@@ -325,6 +359,103 @@ func sensitivePath(p string) bool {
 		}
 	}
 	return false
+}
+
+// forbiddenPath is the L3 hard-block list. It deliberately does NOT repeat
+// anything sensitivePath already covers (id_rsa/.pem/.key/~/.ssh/~/.gnupg/
+// etc.) -- those are already a tested, intentional L2 design (approve once,
+// then readable; see TestGate_SensitiveFileNeedsApprovalInsideWorkspace),
+// because an agent can have a legitimate one-time reason to touch an SSH
+// key (e.g. a git push the user asked for). Promoting them to L3 here would
+// silently override that existing contract instead of adding a new one.
+// This list only adds paths that had no prior representation at all: a
+// browser's cookie store, and the OS's own core directories.
+func forbiddenPath(p string) bool {
+	norm := strings.ToLower(strings.ReplaceAll(p, "\\", "/"))
+	base := filepath.Base(norm)
+	switch base {
+	case "cookies", "cookies.sqlite":
+		// Chrome/Edge's Cookies file has no extension and Firefox's does;
+		// both only count as the forbidden browser cookie store inside a
+		// recognizable browser profile tree -- otherwise an unrelated
+		// project file happening to be named "cookies" would be blocked for
+		// no reason.
+		if strings.Contains(norm, "/user data/") || strings.Contains(norm, "/profiles/") {
+			return true
+		}
+	}
+	for _, root := range []string{"c:/windows", "/etc", "/boot", "/system", "/private/etc", "/library/keychains"} {
+		if norm == root || strings.HasPrefix(norm, root+"/") {
+			return true
+		}
+	}
+	return false
+}
+
+// filterForbidden anchors relative paths the same way filterSensitive does
+// and returns the ones that match forbiddenPath. Unlike filterSensitive it
+// does not require the path to already resolve inside a trusted root first --
+// an L3 path is forbidden everywhere, not just inside the workspace.
+func (g *Gate) filterForbidden(ctx context.Context, paths []string) []string {
+	if len(paths) == 0 {
+		return nil
+	}
+	roots := toolutil.RootsFrom(ctx, nil)
+	var out []string
+	for _, p := range paths {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if !filepath.IsAbs(p) && len(roots) > 0 {
+			p = filepath.Join(roots[0], p)
+		}
+		p = filepath.Clean(p)
+		if forbiddenPath(p) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// rootDeletePattern matches "rm -rf /", "rm -rf /*" and "rm -rf ~" only when
+// the target is the root/home itself (end of string, whitespace, or a lone
+// trailing "*") -- NOT a plain substring match, which would also hard-block
+// an entirely legitimate "rm -rf /home/user/project/node_modules" just for
+// starting with "/". A false positive here has no recourse (no approval
+// channel), so this one pattern gets the precise check; the other L3
+// patterns below are specific enough already that a plain substring is safe.
+var rootDeletePattern = regexp.MustCompile(`rm\s+-rf\s+(/|~)(\*|\s|$)`)
+
+// forbiddenCommand is the L3 lexical check for shell-like tools: a short,
+// deliberately conservative list of the catastrophic patterns 系统方案 §5.7
+// names explicitly (rm -rf /, format, shutdown, reg delete). It is not a
+// general danger-word scanner -- a broad scan would both over-block
+// legitimate work (e.g. "rm -rf ./node_modules") and give a false sense of
+// completeness against deliberate rephrasing. Anything not on this short
+// list still goes through the normal L1/L2 approval path.
+func forbiddenCommand(cmd string) string {
+	collapsed := strings.Join(strings.Fields(strings.ToLower(cmd)), " ")
+	if rootDeletePattern.MatchString(collapsed + " ") {
+		return "删除根目录或用户主目录"
+	}
+	patterns := []struct{ sub, why string }{
+		{":(){ :|:& };:", "fork 炸弹"},
+		{"mkfs", "格式化文件系统"},
+		{"dd if=/dev/zero of=/dev/", "覆写磁盘设备"},
+		{"dd if=/dev/random of=/dev/", "覆写磁盘设备"},
+		{"format c:", "格式化系统盘"},
+		{"shutdown", "关机/重启指令"},
+		{"reg delete", "删除注册表项"},
+		{"del /s /q c:\\windows", "删除系统目录"},
+		{"rd /s /q c:\\windows", "删除系统目录"},
+	}
+	for _, p := range patterns {
+		if strings.Contains(collapsed, p.sub) {
+			return p.why
+		}
+	}
+	return ""
 }
 
 func mergePaths(a, b []string) []string {

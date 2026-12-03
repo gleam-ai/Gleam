@@ -4626,6 +4626,8 @@ const AUDIT_LABEL = {
   approved: '已放行',
   auto: '自动放行',
   reviewed_block: '审核模型加拦',
+  // blocked：L3 硬拦截，系统层面直接拒绝，从未进入过审批环节。
+  blocked: '系统硬拦截',
   manual_revert: '用户手动还原',
 };
 
@@ -4645,7 +4647,10 @@ let auditRequestSeq = 0;
 function auditEntriesHTML(list) {
   return list
     .map((e) => {
-      const blocked = e.action === 'denied' || e.action === 'reviewed_block';
+      const blocked =
+        e.action === 'denied' ||
+        e.action === 'reviewed_block' ||
+        e.action === 'blocked';
       const t = e.time
         ? new Date(e.time).toLocaleString('zh-CN', { hour12: false })
         : '';

@@ -159,6 +159,11 @@ func (a *Agent) DirectToolCall(ctx context.Context, name string, args map[string
 		finish("cancelled")
 		return nil, err
 	}
+	if dec.Blocked {
+		entry.Action = "blocked"
+		finish("blocked")
+		return nil, fmt.Errorf("操作被系统硬性拦截，没有审批通道：%s", dec.Reason)
+	}
 	var approvalErr error
 	if dec.NeedApproval {
 		detail, err := json.Marshal(args)
