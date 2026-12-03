@@ -226,6 +226,17 @@ func (b *BrowserUse) Execute(ctx context.Context, args map[string]any) (any, err
 // also wedge closeSession). The watchdog only covers this call -- once
 // ensureSession returns, the persistent browserCtx has no further deadline
 // of its own, which is what the limitation above still describes.
+//
+// CodeRabbit correction: the watchdog must never cancel a context that was
+// itself passed to chromedp.Do for the actual launch. chromedp's lazy
+// initialization starts Chrome with exec.CommandContext using exactly the
+// context given to Do -- a context derived from browserCtx and cancelled
+// after a SUCCESSFUL launch (e.g. via a deferred cancel on function return)
+// would kill the just-started browser process even though browserCtx is
+// meant to outlive this call. So Do runs directly on browserCtx; the
+// watchdog's only two actions are both "abort a launch that is not
+// succeeding" (timeout or caller cancel), which is exactly when cancelling
+// is the correct outcome anyway.
 func (b *BrowserUse) ensureSession(ctx context.Context) (context.Context, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -235,23 +246,24 @@ func (b *BrowserUse) ensureSession(ctx context.Context) (context.Context, error)
 	opts := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(b.execPath))
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), opts...)
 	browserCtx, browserCancel := chromedp.NewContext(allocCtx)
-	startCtx, startCancel := context.WithTimeout(browserCtx, b.timeout)
-	defer startCancel()
 	// Run(ctx) with no action is gone in this chromedp version; Do(ctx) with
 	// zero steps still starts the browser and opens the tab (chromedp
-	// docs/MIGRATION.md, "generic action API"). Racing it against ctx.Done()
-	// is what lets a caller-side cancellation interrupt a hung launch --
-	// startCtx alone only bounds it by b.timeout, it shares no ancestry with
-	// the caller's ctx so it cannot observe that cancellation on its own.
+	// docs/MIGRATION.md, "generic action API"). Runs on browserCtx itself --
+	// not a derived context this function might cancel on return -- see the
+	// doc above for why.
 	done := make(chan error, 1)
-	go func() { done <- chromedp.Do(startCtx) }()
+	go func() { done <- chromedp.Do(browserCtx) }()
 	var err error
 	select {
 	case err = <-done:
+	case <-time.After(b.timeout):
+		err = fmt.Errorf("启动超时（%v）", b.timeout)
 	case <-ctx.Done():
 		err = ctx.Err()
 	}
 	if err != nil {
+		// Only reached on timeout/cancel/failure: cancelling here aborts a
+		// launch that did not succeed, never one that did.
 		browserCancel()
 		allocCancel()
 		return nil, fmt.Errorf("启动浏览器失败: %w", err)

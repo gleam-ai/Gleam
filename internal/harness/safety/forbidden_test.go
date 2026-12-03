@@ -173,6 +173,24 @@ func TestForbiddenCommand_StillCatchesChainedCommands(t *testing.T) {
 	}
 }
 
+func TestForbiddenCommand_NewlineSeparatedCommandStillCaught(t *testing.T) {
+	// CodeRabbit regression on PR #138's second review round: an earlier
+	// version collapsed whitespace (which absorbs "\n") BEFORE splitting on
+	// shell separators, so a newline-joined command never produced a split
+	// boundary -- "echo ready\nshutdown -h now" collapsed into one piece
+	// that starts with "echo", not "shutdown", and slipped through. sh -c
+	// treats a bare newline as a statement separator exactly like ";".
+	cases := []string{
+		"echo ready\nshutdown -h now",
+		"echo ready\n\nshutdown -h now",
+	}
+	for _, c := range cases {
+		if forbiddenCommand(c) == "" {
+			t.Errorf("forbiddenCommand(%q) 应命中硬拦截（换行分隔的真实 shutdown），实际未命中", c)
+		}
+	}
+}
+
 func TestGate_PermissionForbiddenToolAlwaysBlocked(t *testing.T) {
 	// A tool that itself declares PermissionForbidden must be refused
 	// unconditionally, even when preApproved=true (a whole-plan

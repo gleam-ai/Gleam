@@ -438,11 +438,15 @@ func (g *Gate) filterForbidden(ctx context.Context, paths []string) []string {
 var rootDeletePattern = regexp.MustCompile(`rm\s+-rf\s+(/|~)(\*|\s|$)`)
 
 // shellSeparatorPattern splits a command line into the sub-commands a shell
-// would actually run: ";", "&&", "||", and "|" all start a new command
-// position. Splitting first (before matching) is what makes the patterns
-// below "command-position" matches instead of "appears anywhere" matches --
-// see forbiddenCommand.
-var shellSeparatorPattern = regexp.MustCompile(`[;&|]+`)
+// would actually run: ";", "&&", "||", "|", and a literal newline all start
+// a new command position -- `sh -c` treats a newline as a statement
+// separator exactly like ";". This MUST run on the string before
+// strings.Fields collapses whitespace: Fields treats "\n" as ordinary
+// whitespace, so collapsing first (as an earlier version of this function
+// did) silently erases the one separator this pattern exists to find --
+// "echo ready\nshutdown -h now" would collapse to "echo ready shutdown -h
+// now" as a single piece, which does not start with "shutdown".
+var shellSeparatorPattern = regexp.MustCompile(`[;&|\n]+`)
 
 // forbiddenCommandPrefixes are matched against the START of each
 // sub-command only (via strings.HasPrefix), never as a substring anywhere
@@ -471,17 +475,20 @@ var forbiddenCommandPrefixes = []struct{ sub, why string }{
 // completeness against deliberate rephrasing. Anything not on this short
 // list still goes through the normal L1/L2 approval path.
 func forbiddenCommand(cmd string) string {
-	collapsed := strings.Join(strings.Fields(strings.ToLower(cmd)), " ")
+	lower := strings.ToLower(cmd)
 	// The fork-bomb signature IS the shell metacharacters it contains
 	// (";", "&", "|"), so splitting on those first would destroy the very
-	// thing being matched -- checked on the whole string instead. Its exact
-	// literal form has no realistic false-positive path (unlike "shutdown"
-	// or "mkfs", nobody's filename or log line reads ":(){ :|:& };:").
-	if strings.Contains(collapsed, ":(){ :|:& };:") {
+	// thing being matched -- checked on the whole (whitespace-collapsed)
+	// string instead, same as before. Its exact literal form has no
+	// realistic false-positive path (unlike "shutdown" or "mkfs", nobody's
+	// filename or log line reads ":(){ :|:& };:").
+	if strings.Contains(strings.Join(strings.Fields(lower), " "), ":(){ :|:& };:") {
 		return "fork 炸弹"
 	}
-	for _, sub := range shellSeparatorPattern.Split(collapsed, -1) {
-		sub = strings.TrimSpace(sub)
+	for _, raw := range shellSeparatorPattern.Split(lower, -1) {
+		// Collapse internal whitespace AFTER splitting on real command
+		// boundaries, never before -- see shellSeparatorPattern's doc.
+		sub := strings.Join(strings.Fields(raw), " ")
 		if sub == "" {
 			continue
 		}
