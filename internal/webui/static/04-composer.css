@@ -26,8 +26,23 @@ html[data-theme] .composer:focus-within {
    border 简写整体复位四条边，它的 ID 选择器优先级天然高于这里的 class
    选择器，文件加载顺序救不回来——这是本仓库里对抗更具体基础规则的
    同一种已有做法（参见 06-features.css:1392 的 hidden 覆盖）。 */
+/* 2026-12-03 修正：border-left 在卡片 16px 圆角下两端会被卷成圆头，
+   看起来像一颗悬浮的胶囊而不是贴边的直线（3px 边框宽度相对 16px 圆角
+   比例太小，圆角把边框端点"吃"成了弧形，PR #134 bd1a21a 合入的正是
+   这个有缺陷的版本）。改用绝对定位的矩形伪元素，自己的直角、固定高度，
+   不继承卡片的 border-radius，贴着卡片左边缘但两端是平的。 */
 html[data-theme] .composer.composer--vertical-role {
-  border-left: 3px solid var(--color-accent) !important;
+  position: relative;
+}
+html[data-theme] .composer.composer--vertical-role::before {
+  content: "";
+  position: absolute;
+  left: -1px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  background: var(--color-accent);
+  border-radius: 0;
 }
 .role-vertical-badge {
   display: inline-flex;
