@@ -213,6 +213,16 @@ func (g *Gate) evaluate(ctx context.Context, t types.Tool, args map[string]any, 
 			}
 		}
 	}
+	// A tool that declares PermissionForbidden itself must be refused the
+	// same way a path/command hard-block is -- never softened by
+	// preApproved, session trust, or falling through to the "medium risk"
+	// default below. No current tool returns this (the real L3 enforcement
+	// is the two checks above), but the class's own contract promises no
+	// approval channel exists for it, so a future tool returning it must
+	// not silently slip through here.
+	if perm == types.PermissionForbidden {
+		return Decision{Blocked: true, Risk: "blocked", Reason: fmt.Sprintf("工具 %s 的权限等级为禁止访问（L3），没有审批通道", t.Name())}
+	}
 	outside := g.filterOutside(ctx, paths)
 	sensitive := g.filterSensitive(ctx, paths)
 
@@ -427,6 +437,32 @@ func (g *Gate) filterForbidden(ctx context.Context, paths []string) []string {
 // patterns below are specific enough already that a plain substring is safe.
 var rootDeletePattern = regexp.MustCompile(`rm\s+-rf\s+(/|~)(\*|\s|$)`)
 
+// shellSeparatorPattern splits a command line into the sub-commands a shell
+// would actually run: ";", "&&", "||", and "|" all start a new command
+// position. Splitting first (before matching) is what makes the patterns
+// below "command-position" matches instead of "appears anywhere" matches --
+// see forbiddenCommand.
+var shellSeparatorPattern = regexp.MustCompile(`[;&|]+`)
+
+// forbiddenCommandPrefixes are matched against the START of each
+// sub-command only (via strings.HasPrefix), never as a substring anywhere
+// in the line. A plain substring match would hard-block things with no
+// recourse that are not the dangerous command at all: "grep shutdown
+// logs.txt", "cat reg delete notes.txt" -- the word only in argument or
+// filename position, with the real command being grep/cat. Matching at the
+// start of a sub-command still catches it chained with other commands
+// ("echo hi; shutdown -h now"), because splitting runs first.
+var forbiddenCommandPrefixes = []struct{ sub, why string }{
+	{"mkfs", "格式化文件系统"},
+	{"dd if=/dev/zero of=/dev/", "覆写磁盘设备"},
+	{"dd if=/dev/random of=/dev/", "覆写磁盘设备"},
+	{"format c:", "格式化系统盘"},
+	{"shutdown", "关机/重启指令"},
+	{"reg delete", "删除注册表项"},
+	{"del /s /q c:\\windows", "删除系统目录"},
+	{"rd /s /q c:\\windows", "删除系统目录"},
+}
+
 // forbiddenCommand is the L3 lexical check for shell-like tools: a short,
 // deliberately conservative list of the catastrophic patterns 系统方案 §5.7
 // names explicitly (rm -rf /, format, shutdown, reg delete). It is not a
@@ -436,23 +472,26 @@ var rootDeletePattern = regexp.MustCompile(`rm\s+-rf\s+(/|~)(\*|\s|$)`)
 // list still goes through the normal L1/L2 approval path.
 func forbiddenCommand(cmd string) string {
 	collapsed := strings.Join(strings.Fields(strings.ToLower(cmd)), " ")
-	if rootDeletePattern.MatchString(collapsed + " ") {
-		return "删除根目录或用户主目录"
+	// The fork-bomb signature IS the shell metacharacters it contains
+	// (";", "&", "|"), so splitting on those first would destroy the very
+	// thing being matched -- checked on the whole string instead. Its exact
+	// literal form has no realistic false-positive path (unlike "shutdown"
+	// or "mkfs", nobody's filename or log line reads ":(){ :|:& };:").
+	if strings.Contains(collapsed, ":(){ :|:& };:") {
+		return "fork 炸弹"
 	}
-	patterns := []struct{ sub, why string }{
-		{":(){ :|:& };:", "fork 炸弹"},
-		{"mkfs", "格式化文件系统"},
-		{"dd if=/dev/zero of=/dev/", "覆写磁盘设备"},
-		{"dd if=/dev/random of=/dev/", "覆写磁盘设备"},
-		{"format c:", "格式化系统盘"},
-		{"shutdown", "关机/重启指令"},
-		{"reg delete", "删除注册表项"},
-		{"del /s /q c:\\windows", "删除系统目录"},
-		{"rd /s /q c:\\windows", "删除系统目录"},
-	}
-	for _, p := range patterns {
-		if strings.Contains(collapsed, p.sub) {
-			return p.why
+	for _, sub := range shellSeparatorPattern.Split(collapsed, -1) {
+		sub = strings.TrimSpace(sub)
+		if sub == "" {
+			continue
+		}
+		if rootDeletePattern.MatchString(sub + " ") {
+			return "删除根目录或用户主目录"
+		}
+		for _, p := range forbiddenCommandPrefixes {
+			if strings.HasPrefix(sub, p.sub) {
+				return p.why
+			}
 		}
 	}
 	return ""

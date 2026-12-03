@@ -813,7 +813,14 @@ func (e *Executor) runStep(ctx context.Context, state *execState, step types.Ste
 		for _, p := range dec.Outside {
 			denialKeys = append(denialKeys, fmt.Sprintf("%t:%s", readOnlyTool, p))
 		}
-		if e.Gate.CanTrustForSession(tool.Name()) {
+		// Session-trust denial caching only ever applies to the L1-
+		// downgraded case (see sessionTrustTools in safety.go): computer_use
+		// and browser_use are trusted for the session, but only their L1
+		// actions (screenshot/navigate/read/close) reach that downgrade --
+		// click/type stay at L2 ("high"). Caching a "tool:"+name denial for
+		// an L2 rejection would silently auto-deny a later, unrelated L2
+		// call (e.g. a second click) without ever asking again.
+		if e.Gate.CanTrustForSession(tool.Name()) && dec.Risk != "high" {
 			denialKeys = append(denialKeys, "tool:"+tool.Name())
 		}
 		state.grants.mu.Lock()

@@ -21,9 +21,11 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/chromedp/chromedp"
 
+	"gleam/internal/atomicfile"
 	"gleam/internal/tools/toolutil"
 	"gleam/pkg/types"
 )
@@ -41,7 +43,16 @@ type BrowserUse struct {
 
 	OnEgress func(host string, nbytes int)
 
+	// mu guards only session creation/teardown (browserCtx/allocCancel).
+	// actionMu serializes the actions themselves (navigate/read/click/
+	// typeText/screenshot) so a navigate on one goroutine cannot interleave
+	// with a read's three separate chromedp calls on another -- the
+	// executor runs independent steps concurrently up to MaxConcurrency, so
+	// two steps can legitimately call the same BrowserUse instance at once.
+	// Lock order is always actionMu then mu (ensureSession is called while
+	// holding actionMu); never the reverse, to avoid a deadlock.
 	mu            sync.Mutex
+	actionMu      sync.Mutex
 	allocCancel   context.CancelFunc
 	browserCtx    context.Context
 	browserCancel context.CancelFunc
@@ -208,7 +219,14 @@ func (b *BrowserUse) Execute(ctx context.Context, args map[string]any) (any, err
 // action's own timeout will. Documented here rather than silently assumed
 // away -- fixing it needs a small helper to race the two contexts, left for
 // a follow-up rather than guessed at blind.
-func (b *BrowserUse) ensureSession(_ context.Context) (context.Context, error) {
+//
+// Session creation itself IS bounded (unlike the actions above): a startup
+// watchdog cancels initialization on timeout or caller cancellation, so a
+// hung Chrome launch cannot block forever under the held mu (which would
+// also wedge closeSession). The watchdog only covers this call -- once
+// ensureSession returns, the persistent browserCtx has no further deadline
+// of its own, which is what the limitation above still describes.
+func (b *BrowserUse) ensureSession(ctx context.Context) (context.Context, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.browserCtx != nil {
@@ -217,10 +235,23 @@ func (b *BrowserUse) ensureSession(_ context.Context) (context.Context, error) {
 	opts := append(chromedp.DefaultExecAllocatorOptions[:], chromedp.ExecPath(b.execPath))
 	allocCtx, allocCancel := chromedp.NewExecAllocator(context.Background(), opts...)
 	browserCtx, browserCancel := chromedp.NewContext(allocCtx)
+	startCtx, startCancel := context.WithTimeout(browserCtx, b.timeout)
+	defer startCancel()
 	// Run(ctx) with no action is gone in this chromedp version; Do(ctx) with
 	// zero steps still starts the browser and opens the tab (chromedp
-	// docs/MIGRATION.md, "generic action API").
-	if err := chromedp.Do(browserCtx); err != nil {
+	// docs/MIGRATION.md, "generic action API"). Racing it against ctx.Done()
+	// is what lets a caller-side cancellation interrupt a hung launch --
+	// startCtx alone only bounds it by b.timeout, it shares no ancestry with
+	// the caller's ctx so it cannot observe that cancellation on its own.
+	done := make(chan error, 1)
+	go func() { done <- chromedp.Do(startCtx) }()
+	var err error
+	select {
+	case err = <-done:
+	case <-ctx.Done():
+		err = ctx.Err()
+	}
+	if err != nil {
 		browserCancel()
 		allocCancel()
 		return nil, fmt.Errorf("启动浏览器失败: %w", err)
@@ -231,6 +262,11 @@ func (b *BrowserUse) ensureSession(_ context.Context) (context.Context, error) {
 }
 
 func (b *BrowserUse) closeSession() (any, error) {
+	// actionMu first: must not run while a navigate/read/click/etc is
+	// mid-flight on another goroutine, or that call's chromedp.Run/Do would
+	// race a context being cancelled out from under it.
+	b.actionMu.Lock()
+	defer b.actionMu.Unlock()
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	if b.browserCancel != nil {
@@ -244,6 +280,11 @@ func (b *BrowserUse) closeSession() (any, error) {
 }
 
 func (b *BrowserUse) navigate(ctx context.Context, rawURL string) (any, error) {
+	// Serializes against every other action on this instance (see actionMu
+	// doc on the struct): ensureSession below takes mu internally, so lock
+	// order here is always actionMu -> mu, never reversed.
+	b.actionMu.Lock()
+	defer b.actionMu.Unlock()
 	if !strings.HasPrefix(rawURL, "http://") && !strings.HasPrefix(rawURL, "https://") {
 		return nil, fmt.Errorf("navigate 仅支持 http/https 地址，收到 %q", rawURL)
 	}
@@ -274,6 +315,8 @@ func (b *BrowserUse) navigate(ctx context.Context, rawURL string) (any, error) {
 }
 
 func (b *BrowserUse) read(ctx context.Context) (any, error) {
+	b.actionMu.Lock()
+	defer b.actionMu.Unlock()
 	sessionCtx, err := b.ensureSession(ctx)
 	if err != nil {
 		return nil, err
@@ -298,7 +341,16 @@ func (b *BrowserUse) read(ctx context.Context) (any, error) {
 	text = strings.TrimSpace(text)
 	truncated := false
 	if len(text) > maxReadTextLen {
-		text = text[:maxReadTextLen]
+		// Cut at the nearest preceding rune boundary, the same discipline
+		// web.fetch already applies (internal/tools/web/web.go): a byte
+		// slice through the middle of a multi-byte UTF-8 character (a page
+		// that is mostly CJK text hits this on almost every call) produces
+		// invalid UTF-8 and a visibly broken trailing character.
+		end := maxReadTextLen
+		for end > 0 && !utf8.RuneStart(text[end]) {
+			end--
+		}
+		text = text[:end]
 		truncated = true
 	}
 	return map[string]any{
@@ -308,6 +360,8 @@ func (b *BrowserUse) read(ctx context.Context) (any, error) {
 }
 
 func (b *BrowserUse) click(ctx context.Context, selector string) (any, error) {
+	b.actionMu.Lock()
+	defer b.actionMu.Unlock()
 	sessionCtx, err := b.ensureSession(ctx)
 	if err != nil {
 		return nil, err
@@ -325,6 +379,8 @@ func (b *BrowserUse) click(ctx context.Context, selector string) (any, error) {
 }
 
 func (b *BrowserUse) typeText(ctx context.Context, selector, text string) (any, error) {
+	b.actionMu.Lock()
+	defer b.actionMu.Unlock()
 	sessionCtx, err := b.ensureSession(ctx)
 	if err != nil {
 		return nil, err
@@ -339,6 +395,8 @@ func (b *BrowserUse) typeText(ctx context.Context, selector, text string) (any, 
 }
 
 func (b *BrowserUse) screenshot(ctx context.Context) (any, error) {
+	b.actionMu.Lock()
+	defer b.actionMu.Unlock()
 	sessionCtx, err := b.ensureSession(ctx)
 	if err != nil {
 		return nil, err
@@ -352,11 +410,25 @@ func (b *BrowserUse) screenshot(ctx context.Context) (any, error) {
 		return nil, fmt.Errorf("截图失败: %w", err)
 	}
 	dir := filepath.Join(os.TempDir(), "gleam-browser-screenshots")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	// 0700/0600, not 0755/0644: os.TempDir() is shared on Unix, and
+	// os.WriteFile/os.MkdirAll apply the given mode before umask, so a
+	// world-readable 0755 directory with 0644 files would let any other
+	// local user read a screenshot of an authenticated page. atomicfile.Write
+	// is also required here independently (scripts/check-atomic-write.py),
+	// not just a hardening nice-to-have.
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return nil, err
 	}
+	// MkdirAll only applies the mode to a directory it actually creates; if
+	// an earlier run of this tool (or an older build, before this fix) left
+	// the directory behind at 0755, a bare MkdirAll call here would not
+	// tighten it. Chmod explicitly so an existing loose directory gets
+	// corrected too, not just a freshly created one.
+	if err := os.Chmod(dir, 0o700); err != nil {
+		return nil, fmt.Errorf("收紧截图目录权限失败: %w", err)
+	}
 	path := filepath.Join(dir, fmt.Sprintf("browser-%d.png", time.Now().UnixNano()))
-	if err := os.WriteFile(path, buf, 0o644); err != nil {
+	if err := atomicfile.Write(path, buf, 0o600); err != nil {
 		return nil, fmt.Errorf("保存截图失败: %w", err)
 	}
 	return map[string]any{"action": "screenshot", "executed": true, "path": path}, nil

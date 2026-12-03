@@ -140,10 +140,51 @@ func TestForbiddenCommand_LeavesOrdinaryCommandsAlone(t *testing.T) {
 		"rm -rf dist",
 		"rm -rf /home/user/project/node_modules",
 		"git log --format=oneline",
+		// CodeRabbit regression on PR #138: these matched before the
+		// command-position fix because forbiddenCommand used a plain
+		// strings.Contains over the whole line -- "shutdown"/"mkfs"/
+		// "reg delete" appearing anywhere (including inside another
+		// command's argument or a filename) hard-blocked an ordinary,
+		// harmless read with no approval channel to recover through.
+		"grep shutdown logs.txt",
+		"cat reg delete notes.txt",
+		"ls mkfs-notes.md",
 	}
 	for _, c := range cases {
 		if why := forbiddenCommand(c); why != "" {
 			t.Errorf("forbiddenCommand(%q) 不应命中硬拦截，却命中了：%s", c, why)
 		}
+	}
+}
+
+func TestForbiddenCommand_StillCatchesChainedCommands(t *testing.T) {
+	// Command-position matching must not lose the ability to catch a real
+	// dangerous command chained after a harmless one -- only matching
+	// arguments-as-commands should be excluded, not compound shell lines.
+	cases := []string{
+		"echo hi; shutdown -h now",
+		"echo hi && shutdown -h now",
+		"echo hi | shutdown -h now",
+	}
+	for _, c := range cases {
+		if forbiddenCommand(c) == "" {
+			t.Errorf("forbiddenCommand(%q) 应命中硬拦截（链式命令里真实的 shutdown），实际未命中", c)
+		}
+	}
+}
+
+func TestGate_PermissionForbiddenToolAlwaysBlocked(t *testing.T) {
+	// A tool that itself declares PermissionForbidden must be refused
+	// unconditionally, even when preApproved=true (a whole-plan
+	// pre-approval) -- the class's contract is "no approval channel",
+	// which must not be bypassable by skipping the per-step prompt.
+	g := New("auto", nil, nil, []string{`D:\ws`}, time.Minute)
+	tool := &fakeTool{name: "forbidden.tool", perm: types.PermissionForbidden}
+	d := g.EvaluateStep(tool, map[string]any{}, true)
+	if !d.Blocked {
+		t.Fatalf("PermissionForbidden 的工具即使 preApproved=true 也应被硬拦截: %+v", d)
+	}
+	if d.NeedApproval {
+		t.Error("Blocked 的决策不应同时要求审批")
 	}
 }
