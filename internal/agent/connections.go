@@ -8,7 +8,7 @@ import (
 	"gleam/internal/llm"
 )
 
-var egressKinds = []string{"llm", "web.fetch", "cloud", "feedback", "update", "go.toolchain", "market.remote", "mcp.remote", "git.remote", "image.generate"}
+var egressKinds = []string{"llm", "web.fetch", "cloud", "feedback", "update", "go.toolchain", "market.remote", "mcp.remote", "git.remote", "image.generate", "browser_use"}
 
 func EgressKinds() []string { return append([]string(nil), egressKinds...) }
 
@@ -38,7 +38,7 @@ func (a *Agent) ConnectionView(bindAddr string, en bool) ConnectionLedger {
 	rep := a.Gate.EgressStats()
 	scope := egressScopeText(rep, a.Gate.AuditPath(), en)
 
-	rows := []ConnectionRow{a.llmRow(rep, en), a.webFetchRow(rep, en)}
+	rows := []ConnectionRow{a.llmRow(rep, en), a.webFetchRow(rep, en), a.browserUseRow(rep, en)}
 	if in := inboundRow(bindAddr, en); in != nil {
 		rows = append(rows, *in)
 	}
@@ -228,6 +228,50 @@ func (a *Agent) webFetchRow(rep safety.EgressReport, en bool) ConnectionRow {
 			"已打开 safety.allow_private_web：抓取可以打到本机与内网地址（含云元数据接口）——被注入的提示词就多了一条读内网的路",
 			"safety.allow_private_web is on: fetches can reach loopback and private-network addresses (cloud metadata endpoints included) — an injected prompt gains one more route into your internal network",
 		}.pick(en)
+	}
+	return r
+}
+
+// browserUseRow mirrors webFetchRow's shape: both are on-demand egress tools
+// reached through a.Reg.Get, with per-call approval decided by the gate
+// rather than this row. browser_use additionally runs a real local browser
+// process (unlike web.fetch's plain HTTP), so Target/Leaves/Trigger describe
+// that distinction rather than repeating web.fetch's wording verbatim.
+func (a *Agent) browserUseRow(rep safety.EgressReport, en bool) ConnectionRow {
+	r := ConnectionRow{
+		ID: "browser_use", Title: bi{"浏览器自动化", "Browser automation"}.pick(en), Kind: "out",
+		KindText: bi{"出网", "Egress"}.pick(en),
+		Target: bi{
+			"任意公网主机（网址由模型在任务里自己挑，经本机已安装的 Chrome/Edge 打开）",
+			"Any public host (URLs are chosen by the model during the task, opened via a locally installed Chrome/Edge)",
+		}.pick(en),
+		Trigger: bi{
+			"模型判断需要真实浏览器渲染页面、处理登录态或反爬验证时；navigate/read/screenshot/close 首次需确认、同一会话内可信后不再问，click/type 每次都问",
+			"Whenever the model decides it needs real browser rendering, login state, or anti-bot handling; navigate/read/screenshot/close ask once per session, click/type ask every time",
+		}.pick(en),
+		Leaves: bi{
+			"你让它打开的那个网址；页面正文与截图留在本机，不进审计",
+			"The URL you asked it to open; page text and screenshots stay local and are not audited",
+		}.pick(en),
+		Trace: bi{
+			"门控留痕 action=egress、kind=browser_use（记主机与网址长度）",
+			"Gate record action=egress, kind=browser_use (host and URL length)",
+		}.pick(en),
+		Stats: egressStatsText(rep, "browser_use", en),
+		Off: bi{
+			"设置 → 工具 → browser_use 改「需我批准」，让每一次打开网页都经过你点头；彻底摘掉它要改代码，目前没有单独开关",
+			"Settings → Tools → browser_use → \"Ask first\", so every open waits for your nod; removing it entirely takes a code change — there is no separate switch today",
+		}.pick(en),
+	}
+	if t, ok := a.Reg.Get("browser_use"); ok {
+		perm := a.Gate.EffectivePermission(t)
+		r.Status = bi{
+			fmt.Sprintf("开着（%s）", perm.String()),
+			fmt.Sprintf("On (%s)", perm.String()),
+		}.pick(en)
+	} else {
+		r.Status = bi{"这个构建里没注册", "Not registered in this build"}.pick(en)
+		r.Target = "—"
 	}
 	return r
 }
