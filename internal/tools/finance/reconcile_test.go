@@ -247,6 +247,78 @@ func TestReconcileEscapesFormulaCells(t *testing.T) {
 	}
 }
 
+func TestReconcileAcceptsChineseHeaders(t *testing.T) {
+	root := t.TempDir()
+	leftContent := "\ufeff交易流水号,交易日期,金额\nA,2026-01-01,10.00\nB,2026/1/2,20.00\n"
+	rightContent := "交易编号,记账日期,交易金额\nA,20260101,10.00\nB,2026.1.2,20.00\n"
+	left := writeCSV(t, root, "left.csv", leftContent)
+	right := writeCSV(t, root, "right.csv", rightContent)
+	result := execute(t, root, left, right)
+	if result.Counts.Matched != 2 || result.Totals.DifferenceCents != 0 || result.Totals.LeftCents != 3000 {
+		t.Fatalf("中文表头对账结果不正确：%+v %+v", result.Counts, result.Totals)
+	}
+	afterLeft, err := os.ReadFile(left)
+	if err != nil {
+		t.Fatal(err)
+	}
+	afterRight, err := os.ReadFile(right)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(afterLeft) != leftContent || string(afterRight) != rightContent {
+		t.Fatal("源文件内容或哈希在执行前后发生变化")
+	}
+}
+
+func TestReconcileRejectsAmbiguousAndMissingChineseColumns(t *testing.T) {
+	tests := []struct {
+		name, left, want string
+	}{
+		{
+			"alias collision",
+			"transaction_id,交易编号,date,amount\nA,A2,2026-01-01,1.00\n",
+			"匹配到多列",
+		},
+		{
+			"missing chinese column",
+			"交易流水号,交易日期\nA,2026-01-01\n",
+			"缺少必需列",
+		},
+		{
+			"duplicate header",
+			"transaction_id,date,amount,金额\nA,2026-01-01,1.00,2.00\n",
+			"匹配到多列",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			root := t.TempDir()
+			left := writeCSV(t, root, "left.csv", tt.left)
+			right := writeCSV(t, root, "right.csv", "transaction_id,date,amount\nA,2026-01-01,1.00\n")
+			tool := &reconcileTool{tools: New(root)}
+			_, err := tool.Execute(context.Background(), map[string]any{
+				"left_csv": left, "right_csv": right, "output_dir": "out",
+			})
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("错误 %v 不包含 %q", err, tt.want)
+			}
+			if !strings.Contains(err.Error(), "左侧 CSV") || !strings.Contains(err.Error(), "第 1 行") {
+				t.Fatalf("错误需包含侧别与行号：%v", err)
+			}
+		})
+	}
+	root := t.TempDir()
+	ambiguous := writeCSV(t, root, "left.csv", "transaction_id,交易编号,date,amount\nA,A2,2026-01-01,1.00\n")
+	right := writeCSV(t, root, "right.csv", "transaction_id,date,amount\nA,2026-01-01,1.00\n")
+	tool := &reconcileTool{tools: New(root)}
+	_, err := tool.Execute(context.Background(), map[string]any{
+		"left_csv": ambiguous, "right_csv": right, "output_dir": "out",
+	})
+	if err == nil || !strings.Contains(err.Error(), "交易编号") {
+		t.Fatalf("歧义错误需列出命中列名：%v", err)
+	}
+}
+
 func TestReconcileCancellationLeavesNoOutput(t *testing.T) {
 	root := t.TempDir()
 	left := writeCSV(t, root, "left.csv", "transaction_id,date,amount\nA,2026-01-01,1\n")

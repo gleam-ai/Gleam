@@ -27,6 +27,14 @@ const (
 
 var amountPattern = regexp.MustCompile(`^[+-]?\d+(?:\.\d{1,2})?$`)
 
+// ledgerColumns is the single source of truth for the intercompany CSV header
+// contract: parsing and the tool description both derive from it. Intercompany
+// reconciliation matches on counterparty_ref and amount; date is optional.
+var ledgerColumns = []toolutil.ColumnSpec{
+	{Canonical: "counterparty_ref", Aliases: []string{"counterparty_ref", "往来编号", "往来单位编号", "对方单位编号", "往来科目编号"}},
+	{Canonical: "amount", Aliases: []string{"amount", "金额", "往来金额", "发生额", "金额(元)", "金额（元）"}},
+}
+
 type Tools struct {
 	roots []string
 }
@@ -64,7 +72,7 @@ func (t *crossCheckTool) Description() string {
 func (t *crossCheckTool) Permission() types.Permission { return types.PermissionUserApproved }
 func (t *crossCheckTool) Schema() map[string]any {
 	return toolutil.Schema(
-		"核对母公司账与子公司账的往来科目（列名须含 counterparty_ref,date,amount；"+
+		"核对母公司账与子公司账的往来科目（列名须含 "+toolutil.DescribeColumns(ledgerColumns)+"；"+
 			"金额按本方记账方向填写正负号，母公司应收记正、子公司应付记负，或反之，只要双边方向相反）",
 		[]string{"parent_csv", "subsidiary_csv", "output_dir"},
 		map[string]any{
@@ -254,18 +262,12 @@ func readLedger(ctx context.Context, path string) (*ledger, error) {
 		}
 		return nil, err
 	}
-	columns := make(map[string]int, len(header))
-	for i, name := range header {
-		name = strings.ToLower(strings.TrimSpace(name))
-		if _, exists := columns[name]; exists {
-			return nil, fmt.Errorf("第 1 行列名 %q 重复", name)
-		}
-		columns[name] = i
+	if err := toolutil.CheckDuplicateHeaders(header); err != nil {
+		return nil, err
 	}
-	for _, name := range []string{"counterparty_ref", "amount"} {
-		if _, ok := columns[name]; !ok {
-			return nil, fmt.Errorf("第 1 行缺少必需列 %q", name)
-		}
+	columns, err := toolutil.ResolveColumns(header, ledgerColumns)
+	if err != nil {
+		return nil, err
 	}
 	for rowNumber := 2; ; rowNumber++ {
 		if err := ctx.Err(); err != nil {

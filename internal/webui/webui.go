@@ -53,6 +53,8 @@ type Server struct {
 	questions map[string]*questionWaiter
 	// todos holds the latest todo snapshot per task, rendered by LiveRail.
 	todos map[string][]todoItemView
+	// financeRuns keeps successful reconcile/cross-check runs in memory only.
+	financeRuns *financeRunStore
 }
 
 type taskInfo struct {
@@ -88,14 +90,15 @@ type approvalWaiter struct {
 
 func NewServer(a *agent.Agent) *Server {
 	s := &Server{
-		Agent:     a,
-		token:     tokenOrNew(),
-		feedback:  feedback.NewStore(a.DataDir()),
-		tasks:     map[string]*taskInfo{},
-		approvals: map[string]*approvalWaiter{},
-		clients:   map[chan sseEvent]struct{}{},
-		questions: map[string]*questionWaiter{},
-		todos:     map[string][]todoItemView{},
+		Agent:       a,
+		token:       tokenOrNew(),
+		feedback:    feedback.NewStore(a.DataDir()),
+		tasks:       map[string]*taskInfo{},
+		approvals:   map[string]*approvalWaiter{},
+		clients:     map[chan sseEvent]struct{}{},
+		questions:   map[string]*questionWaiter{},
+		todos:       map[string][]todoItemView{},
+		financeRuns: newFinanceRunStore(),
 	}
 	a.SetNotifier(s)
 	return s
