@@ -87,7 +87,7 @@ vscode-gleam/       VS Code extension with CUA support
 The desktop window and the CLI drive the embedded web UI over a local HTTP API (bound to `127.0.0.1`, token-gated). This list is the **owner of user-visible endpoints**: `scripts/check-api-docs.py` fails the build when a route is registered in `internal/webui` but missing here — or listed here but not registered.
 
 <details>
-<summary>All 107 endpoints</summary>
+<summary>All 114 endpoints</summary>
 
 - **Account** — `/api/account` · `/api/account/configure` · `/api/account/oauth` · `/api/account/signin` · `/api/account/signout` · `/api/account/signup`
 - **Approvals** — `/api/approvals` · `/api/approvals/{id}`
@@ -99,6 +99,7 @@ The desktop window and the CLI drive the embedded web UI over a local HTTP API (
 - **Events (SSE)** — `/api/events`
 - **Feedback** — `/api/feedback` · `/api/feedback/{id}` · `/api/feedback/{id}/resend` · `/api/feedback/attachment` · `/api/feedback/context`
 - **Files** — `/api/fs`
+- **Finance** — `/api/finance/runs/{run_id}` · `/api/finance/runs/{run_id}/differences` · `/api/finance/runs/{run_id}/source` · `/api/finance/runs/{run_id}/download`
 - **Geo** — `/api/geo` · `/api/geo/analyze` · `/api/geo/history`
 - **Goals** — `/api/goals` · `/api/goals/{id}` · `/api/goals/{id}/cancel` · `/api/goals/{id}/diff` · `/api/goals/{id}/revert`
 - **CLI status** — `/api/go-status` · `/api/go-status/install`
@@ -122,7 +123,7 @@ The desktop window and the CLI drive the embedded web UI over a local HTTP API (
 - **Readiness** — `/api/readiness`
 - **Roles** — `/api/roles`
 - **Schedules** — `/api/schedules` · `/api/schedules/{name}` · `/api/schedules/{name}/enabled` · `/api/schedules/{name}/notify`
-- **Security** — `/api/security/audit`
+- **Security** — `/api/security/audit` · `/api/security/audit/verify` · `/api/security/role-scope`
 - **Settings** — `/api/settings`
 - **Show window** — `/api/show-window`
 - **Skills** — `/api/skills` · `/api/skills/{name}` · `/api/skills/{name}/enabled` · `/api/skills/{name}/run`

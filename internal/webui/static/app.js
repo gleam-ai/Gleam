@@ -419,6 +419,16 @@ const MODULES = [
     load: loadGoals,
   },
   {
+    id: 'finance',
+    title: '财务',
+    desc: '银行流水对账与集团往来核对',
+    area: 'finance',
+    keywords: 'finance 财务 对账 往来 核销',
+    load: () => {
+      if (window.Finance) window.Finance.mount();
+    },
+  },
+  {
     id: 'library',
     title: '资料与能力',
     desc: '记住的资料、可用的工具、留下的成果',
@@ -499,6 +509,14 @@ const MODULES = [
     area: 'schedules',
     keywords: 'schedule 定时 计划 日程',
     load: () => loadSchedules(),
+  },
+  {
+    id: 'safety',
+    title: '安全',
+    desc: '门控、审批与审计记录',
+    area: 'safety',
+    keywords: 'safety 安全 审计 审批',
+    load: () => {},
   },
   {
     id: 'settings',
@@ -4329,6 +4347,9 @@ function connectSSE() {
   es.addEventListener('approval', async (e) => {
     const ap = sseData(e);
     if (!ap || isTaskFinished(ap.task_id)) return;
+    // The finance workspace claims approval cards by request_id; other views
+    // keep their existing handling.
+    window.dispatchEvent(new CustomEvent('gleam:approval', { detail: ap }));
     if (!ap.task_id) {
       LiveRail.approval(ap);
       renderStandaloneApproval(ap);
@@ -4354,6 +4375,10 @@ function connectSSE() {
   es.addEventListener('approval_resolved', (e) => {
     const d = sseData(e);
     if (d && d.id) retireApproval(d.id);
+    if (d)
+      window.dispatchEvent(
+        new CustomEvent('gleam:approval-resolved', { detail: d }),
+      );
   });
   es.addEventListener('question', (e) => {
     const d = sseData(e);
@@ -10612,6 +10637,9 @@ const ShellLayout = (() => {
     if (!button) return;
     closeHistory();
     showView(button.dataset.goto);
+    if (button.dataset.settingsTab) {
+      switchSettingsTab(button.dataset.settingsTab);
+    }
   });
   $('#global-search').addEventListener('click', () => {
     closeHistory();

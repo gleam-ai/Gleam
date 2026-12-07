@@ -29,6 +29,14 @@ const (
 
 var amountPattern = regexp.MustCompile(`^[+-]?\d+(?:\.\d{1,2})?$`)
 
+// ledgerColumns is the single source of truth for the bank-reconciliation CSV
+// header contract: parsing and the tool description both derive from it.
+var ledgerColumns = []toolutil.ColumnSpec{
+	{Canonical: "transaction_id", Aliases: []string{"transaction_id", "交易流水号", "交易编号", "交易号", "流水号", "单号"}},
+	{Canonical: "date", Aliases: []string{"date", "日期", "交易日期", "记账日期", "入账日期"}},
+	{Canonical: "amount", Aliases: []string{"amount", "金额", "交易金额", "发生额", "金额(元)", "金额（元）"}},
+}
+
 type Tools struct {
 	roots []string
 }
@@ -55,7 +63,7 @@ func (t *reconcileTool) Description() string {
 }
 func (t *reconcileTool) Permission() types.Permission { return types.PermissionUserApproved }
 func (t *reconcileTool) Schema() map[string]any {
-	return toolutil.Schema("对账两份 CSV（列名必须包含 transaction_id,date,amount）",
+	return toolutil.Schema("对账两份 CSV（列名须含 "+toolutil.DescribeColumns(ledgerColumns)+"；不区分大小写与首尾空格）",
 		[]string{"left_csv", "right_csv", "output_dir"}, map[string]any{
 			"left_csv":   toolutil.SchemaProp("左侧 CSV 路径（工作区内）", "string"),
 			"right_csv":  toolutil.SchemaProp("右侧 CSV 路径（工作区内）", "string"),
@@ -262,18 +270,12 @@ func readLedger(ctx context.Context, path string) (*ledger, error) {
 		}
 		return nil, err
 	}
-	columns := make(map[string]int, len(header))
-	for i, name := range header {
-		name = strings.ToLower(strings.TrimSpace(name))
-		if _, exists := columns[name]; exists {
-			return nil, fmt.Errorf("第 1 行列名 %q 重复", name)
-		}
-		columns[name] = i
+	if err := toolutil.CheckDuplicateHeaders(header); err != nil {
+		return nil, err
 	}
-	for _, name := range []string{"transaction_id", "date", "amount"} {
-		if _, ok := columns[name]; !ok {
-			return nil, fmt.Errorf("第 1 行缺少必需列 %q", name)
-		}
+	columns, err := toolutil.ResolveColumns(header, ledgerColumns)
+	if err != nil {
+		return nil, err
 	}
 	for rowNumber := 2; ; rowNumber++ {
 		if err := ctx.Err(); err != nil {

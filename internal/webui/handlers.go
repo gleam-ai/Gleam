@@ -89,6 +89,13 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /api/tools/call", s.handleToolCall)
 	mux.HandleFunc("POST /api/tools/permission", s.handleToolPermission)
 
+	// Finance runs: only registered successful runs are served; paths and
+	// digests come from the server-side registry.
+	mux.HandleFunc("GET /api/finance/runs/{run_id}", s.handleFinanceRunGet)
+	mux.HandleFunc("GET /api/finance/runs/{run_id}/differences", s.handleFinanceRunDifferences)
+	mux.HandleFunc("GET /api/finance/runs/{run_id}/source", s.handleFinanceRunSource)
+	mux.HandleFunc("GET /api/finance/runs/{run_id}/download", s.handleFinanceRunDownload)
+
 	mux.HandleFunc("GET /api/memory", s.handleMemorySearch)
 	mux.HandleFunc("POST /api/memory", s.handleMemorySave)
 	mux.HandleFunc("DELETE /api/memory/{id}", s.handleMemoryDelete)
@@ -671,6 +678,9 @@ func (s *Server) handleToolCall(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeErr(w, 400, "%v", err)
 		return
+	}
+	if runID := s.registerFinanceRun(call["output"]); runID != "" {
+		call["finance_run_id"] = runID
 	}
 	writeJSON(w, 200, call)
 }

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#F5F5F2" />
+    <meta name="theme-color" content="#FBF9F4" />
     <title>Gleam · 微光</title>
     <link rel="stylesheet" href="/assets/01-base.css" />
     <link rel="stylesheet" href="/assets/02-shell.css" />
@@ -20,6 +20,8 @@
     <link rel="stylesheet" href="/assets/10-shell.css" />
     <!-- 垂类工作台增强层：只加样式，不改前面任何一层的变量或选择器 -->
     <link rel="stylesheet" href="/assets/11-vertical.css" />
+    <!-- 第 12 层：纸白/墨黑/赤陶语义 token、壳层导航与紧凑数据表 -->
+    <link rel="stylesheet" href="/assets/12-workspace.css" />
     <script>
       // 首帧主题引导：在渲染前应用本地保存的皮肤，避免闪烁。
       (function () {
@@ -48,17 +50,7 @@
           de.setAttribute('data-view', 'goals');
           de.setAttribute('lang', prefs.lang === 'en' ? 'en' : 'zh-CN');
           var m = document.querySelector('meta[name="theme-color"]');
-          if (m)
-            m.setAttribute(
-              'content',
-              accent === 'gleam'
-                ? dark
-                  ? '#161615'
-                  : '#F5F5F2'
-                : dark
-                  ? '#0B0D0E'
-                  : '#F7F8F7',
-            );
+          if (m) m.setAttribute('content', dark ? '#15130F' : '#FBF9F4');
           var cs = document.querySelector('meta[name="color-scheme"]');
           if (cs) cs.setAttribute('content', dark ? 'dark' : 'light');
           // 现场栏的收展也在这里定：等 app.js 再设会让右栏在首帧闪一次。
@@ -101,8 +93,11 @@
           <button type="button" data-goto="goals" aria-current="page">
             工作台
           </button>
+          <button type="button" data-goto="finance">财务</button>
           <button type="button" data-goto="library">资料与能力</button>
           <button type="button" data-goto="schedules">自动化</button>
+          <button type="button" data-goto="safety">安全</button>
+          <button type="button" data-goto="settings">设置</button>
         </nav>
         <div class="topbar-drag"></div>
         <button
@@ -2212,6 +2207,393 @@
                 </div>
               </div>
               <button class="btn btn-primary" id="mc-install">安装</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== 财务工作台（Task 4 在此容器内接入任务流程） ===== -->
+        <section class="view" id="view-finance" aria-labelledby="finance-title">
+          <div class="workbench">
+            <header class="view-header">
+              <p class="page-eyebrow">GLEAM / FINANCE</p>
+              <h1 class="view-title" id="finance-title">财务工作台</h1>
+              <p class="view-desc">
+                银行流水对账与集团往来核对，全部在本机确定性计算，不调用模型，文件不离开工作区。结果供人工复核，不是审计结论。
+              </p>
+            </header>
+            <div class="finance-shell" id="finance-shell">
+              <div class="finance-workspace" id="finance-workspace">
+                <span class="status-chip" id="fin-ws-chip">读取工作区…</span>
+                <span class="finance-ws-path" id="fin-ws-path"></span>
+              </div>
+
+              <div
+                class="finance-tabs"
+                role="tablist"
+                aria-label="财务任务类型"
+              >
+                <button
+                  class="finance-tab"
+                  id="fin-tab-reconcile"
+                  type="button"
+                  role="tab"
+                  aria-selected="true"
+                  aria-controls="fin-panel-reconcile"
+                  data-finance-task="reconcile"
+                >
+                  银行流水对账
+                </button>
+                <button
+                  class="finance-tab"
+                  id="fin-tab-cross"
+                  type="button"
+                  role="tab"
+                  aria-selected="false"
+                  aria-controls="fin-panel-cross"
+                  data-finance-task="crosscheck"
+                >
+                  集团往来核对
+                </button>
+              </div>
+
+              <form class="finance-form" id="fin-form" novalidate>
+                <section
+                  class="finance-panel"
+                  id="fin-panel-reconcile"
+                  role="tabpanel"
+                  aria-labelledby="fin-tab-reconcile"
+                  data-finance-panel="reconcile"
+                >
+                  <div class="finance-field">
+                    <label class="field-label" for="fin-rec-left"
+                      >左侧 CSV（银行流水）</label
+                    >
+                    <div class="finance-input-row">
+                      <input
+                        class="input"
+                        id="fin-rec-left"
+                        placeholder="工作区相对路径，如 data/bank.csv"
+                        autocomplete="off"
+                        spellcheck="false"
+                      />
+                      <button
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                        data-finance-pick="fin-rec-left"
+                      >
+                        选择
+                      </button>
+                      <button
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                        data-finance-browse="fin-rec-left"
+                      >
+                        浏览
+                      </button>
+                    </div>
+                    <p class="field-hint" id="fin-rec-left-info">
+                      列名须含交易流水号、日期、金额
+                    </p>
+                  </div>
+                  <div class="finance-swap-row">
+                    <button
+                      class="btn btn-secondary btn-sm"
+                      type="button"
+                      id="fin-rec-swap"
+                    >
+                      交换左右
+                    </button>
+                    <span class="field-hint">差额口径为右减左</span>
+                  </div>
+                  <div class="finance-field">
+                    <label class="field-label" for="fin-rec-right"
+                      >右侧 CSV（财务账）</label
+                    >
+                    <div class="finance-input-row">
+                      <input
+                        class="input"
+                        id="fin-rec-right"
+                        placeholder="工作区相对路径，如 data/ledger.csv"
+                        autocomplete="off"
+                        spellcheck="false"
+                      />
+                      <button
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                        data-finance-pick="fin-rec-right"
+                      >
+                        选择
+                      </button>
+                      <button
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                        data-finance-browse="fin-rec-right"
+                      >
+                        浏览
+                      </button>
+                    </div>
+                    <p class="field-hint" id="fin-rec-right-info">
+                      列名须含交易流水号、日期、金额
+                    </p>
+                  </div>
+                  <div class="finance-field">
+                    <label class="field-label" for="fin-rec-out"
+                      >产出目录</label
+                    >
+                    <div class="finance-input-row">
+                      <input
+                        class="input"
+                        id="fin-rec-out"
+                        placeholder="工作区内目录，不存在时自动创建"
+                        autocomplete="off"
+                        spellcheck="false"
+                      />
+                      <button
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                        data-finance-pick="fin-rec-out"
+                        data-finance-kind="dir"
+                      >
+                        选择
+                      </button>
+                      <button
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                        data-finance-browse="fin-rec-out"
+                        data-finance-kind="dir"
+                      >
+                        浏览
+                      </button>
+                    </div>
+                    <p class="field-hint">差异 CSV 与统计 JSON 写入此目录</p>
+                  </div>
+                </section>
+
+                <section
+                  class="finance-panel"
+                  id="fin-panel-cross"
+                  role="tabpanel"
+                  aria-labelledby="fin-tab-cross"
+                  data-finance-panel="crosscheck"
+                  hidden
+                >
+                  <div class="finance-field">
+                    <label class="field-label" for="fin-cross-parent"
+                      >母公司往来 CSV</label
+                    >
+                    <div class="finance-input-row">
+                      <input
+                        class="input"
+                        id="fin-cross-parent"
+                        placeholder="工作区相对路径，如 data/parent.csv"
+                        autocomplete="off"
+                        spellcheck="false"
+                      />
+                      <button
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                        data-finance-pick="fin-cross-parent"
+                      >
+                        选择
+                      </button>
+                      <button
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                        data-finance-browse="fin-cross-parent"
+                      >
+                        浏览
+                      </button>
+                    </div>
+                    <p class="field-hint" id="fin-cross-parent-info">
+                      列名须含往来编号、金额
+                    </p>
+                  </div>
+                  <div class="finance-field">
+                    <label class="field-label" for="fin-cross-subsidiary"
+                      >子公司往来 CSV</label
+                    >
+                    <div class="finance-input-row">
+                      <input
+                        class="input"
+                        id="fin-cross-subsidiary"
+                        placeholder="工作区相对路径，如 data/subsidiary.csv"
+                        autocomplete="off"
+                        spellcheck="false"
+                      />
+                      <button
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                        data-finance-pick="fin-cross-subsidiary"
+                      >
+                        选择
+                      </button>
+                      <button
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                        data-finance-browse="fin-cross-subsidiary"
+                      >
+                        浏览
+                      </button>
+                    </div>
+                    <p class="field-hint" id="fin-cross-subsidiary-info">
+                      列名须含往来编号、金额
+                    </p>
+                  </div>
+                  <div class="finance-field">
+                    <label class="field-label" for="fin-cross-out"
+                      >产出目录</label
+                    >
+                    <div class="finance-input-row">
+                      <input
+                        class="input"
+                        id="fin-cross-out"
+                        placeholder="工作区内目录，不存在时自动创建"
+                        autocomplete="off"
+                        spellcheck="false"
+                      />
+                      <button
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                        data-finance-pick="fin-cross-out"
+                        data-finance-kind="dir"
+                      >
+                        选择
+                      </button>
+                      <button
+                        class="btn btn-secondary btn-sm"
+                        type="button"
+                        data-finance-browse="fin-cross-out"
+                        data-finance-kind="dir"
+                      >
+                        浏览
+                      </button>
+                    </div>
+                    <p class="field-hint">差异 CSV 与统计 JSON 写入此目录</p>
+                  </div>
+                  <p class="field-hint">
+                    双边金额按各自记账方向填写正负号，符号相反、绝对值相等才算勾稽平；不自动配平。
+                  </p>
+                </section>
+
+                <div class="finance-form-actions">
+                  <button class="btn btn-primary" id="fin-run" type="submit">
+                    开始核对
+                  </button>
+                  <button
+                    class="btn btn-secondary"
+                    id="fin-cancel"
+                    type="button"
+                    hidden
+                  >
+                    取消
+                  </button>
+                  <p class="field-hint">
+                    只读取所选
+                    CSV，源文件不会被修改；运行记录只保留在服务端内存，重启后清空。
+                  </p>
+                </div>
+              </form>
+
+              <section
+                class="finance-progress"
+                id="fin-progress"
+                aria-live="polite"
+                hidden
+              >
+                <div class="finance-progress-head">
+                  <span
+                    class="status-chip"
+                    id="fin-progress-chip"
+                    data-tone="info"
+                    >准备中</span
+                  >
+                  <span class="finance-progress-text" id="fin-progress-text"
+                    >正在提交本地核对任务…</span
+                  >
+                </div>
+                <div class="finance-approval" id="fin-approval" hidden></div>
+              </section>
+
+              <section
+                class="finance-result"
+                id="fin-result"
+                aria-labelledby="fin-result-title"
+                hidden
+              >
+                <h2 class="finance-section-title" id="fin-result-title">
+                  运行结果
+                </h2>
+                <div id="fin-result-body"></div>
+              </section>
+
+              <section
+                class="finance-runs"
+                id="fin-runs"
+                aria-labelledby="fin-runs-title"
+                hidden
+              >
+                <h2 class="finance-section-title" id="fin-runs-title">
+                  本次页面内的运行
+                </h2>
+                <div id="fin-runs-list"></div>
+              </section>
+            </div>
+          </div>
+        </section>
+
+        <!-- ===== 安全 ===== -->
+        <section class="view" id="view-safety" aria-labelledby="safety-title">
+          <div class="workbench">
+            <header class="view-header">
+              <p class="page-eyebrow">GLEAM / SAFETY</p>
+              <h1 class="view-title" id="safety-title">安全</h1>
+              <p class="view-desc">
+                本地优先。写入与命令执行经过审批，记录留在本机；财务数据不写入浏览器持久化存储。
+              </p>
+            </header>
+            <div class="safety-grid">
+              <article class="safety-card">
+                <h2>安全门控</h2>
+                <p>
+                  当前策略决定哪些工具需要逐次批准。模式与允许范围在设置的安全分区调整。
+                </p>
+                <button
+                  class="btn btn-secondary"
+                  type="button"
+                  data-goto="settings"
+                  data-settings-tab="safety"
+                >
+                  打开安全门控
+                </button>
+              </article>
+              <article class="safety-card">
+                <h2>审计记录</h2>
+                <p>
+                  工具调用与审批结果保存在本机，可在审计日志中复核；不会额外记录文件正文。
+                </p>
+                <button
+                  class="btn btn-secondary"
+                  type="button"
+                  data-goto="settings"
+                  data-settings-tab="safety"
+                >
+                  查看审计日志
+                </button>
+              </article>
+              <article class="safety-card">
+                <h2>模型与网络</h2>
+                <p>
+                  通用对话可能按你的主动操作调用已配置模型；财务工作台只做本地计算，不发起云请求。
+                </p>
+                <button
+                  class="btn btn-secondary"
+                  type="button"
+                  data-goto="settings"
+                  data-settings-tab="llm"
+                >
+                  查看模型配置
+                </button>
+              </article>
             </div>
           </div>
         </section>
@@ -5619,6 +6001,7 @@
 
     <script src="/assets/i18n.js"></script>
     <script src="/assets/app.js"></script>
+    <script src="/assets/finance.js"></script>
     <script src="/assets/geo.js"></script>
     <script src="/assets/skills.js"></script>
     <script src="/assets/memory.js"></script>
