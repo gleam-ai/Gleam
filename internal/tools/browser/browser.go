@@ -1,9 +1,9 @@
 // Package browser provides the browser-use tool: real browser automation via
 // the Chrome DevTools Protocol (CDP) through chromedp, driving a Chrome/Edge/
 // Chromium already installed on this machine. It never bundles or downloads
-// its own browser binary (系统方案 A-04 本地优先；不新增重依赖/安装包体积).
+// its own browser binary.
 //
-// This closes 系统方案 D11's "browser use" gap: the repo previously had only
+// This closes the D11 "browser use" gap: the repo previously had only
 // web.fetch (plain HTTP fetch, no JS rendering, no login state). Mirrors
 // computer_use's honesty discipline (C-11): when no browser executable is
 // found, every call fails with an explicit reason -- it never silently
@@ -121,9 +121,8 @@ func (b *BrowserUse) Description() string {
 }
 
 // Permission defaults to L2 (full_access): click/type inject real input into
-// a real page, mirroring computer_use's screen-input-injection stance in
-// 系统方案 §5.7/§5.10 -- every call must ask, never bypassable via session
-// trust or a whole-plan pre-approval.
+// a real page. Every call must ask; neither session trust nor whole-plan
+// pre-approval may bypass it.
 func (b *BrowserUse) Permission() types.Permission { return types.PermissionFullAccess }
 
 // PermissionForArgs downgrades navigate/read/screenshot/close to L1: they

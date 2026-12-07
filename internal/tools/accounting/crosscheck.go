@@ -142,8 +142,8 @@ type Result struct {
 	Counts           Counts      `json:"counts"`
 	Differences      []CrossDiff `json:"differences_preview"`
 	PreviewTruncated bool        `json:"preview_truncated"`
-	// 诚实声明：本工具只报告「双边之和是否为零」，不判断差异的会计原因
-	// （可能是未达账、串户、真实差错），也绝不自动调整任一方的数字去凑平。
+	// MatchingNote limits the result to whether each pair sums to zero; it
+	// neither diagnoses accounting causes nor adjusts either side to balance.
 	MatchingNote string `json:"matching_note"`
 }
 
@@ -345,10 +345,9 @@ func formatAmount(cents int64) string {
 	return value
 }
 
-// crossCheck 按 counterparty_ref 匹配双边记录。只有单边各恰好一条记录时，
-// 才用「两边之和是否为零」判定勾稽是否平——任一边出现重复编号时直接标记
-// duplicate，不猜哪一条该配对，也不把多条加总后再判断（加总本身就是一种
-// 配平假设，设计规范明确禁止）。
+// crossCheck matches records by counterparty_ref and checks for a zero sum only
+// when exactly one record exists on each side. Duplicate references remain
+// unmatched: summing them would impose a balancing assumption the design forbids.
 func crossCheck(parent, sub *ledger) (*Result, []CrossDiff, error) {
 	result := &Result{
 		SchemaVersion: 1,

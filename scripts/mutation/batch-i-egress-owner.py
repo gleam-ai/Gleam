@@ -52,8 +52,8 @@ MUTATIONS = [
         "file": "internal/agent/connections.go",
         "edits": [
             (
-                'var egressKinds = []string{"llm", "web.fetch", "cloud", "feedback", "update", "go.toolchain", "market.remote", "mcp.remote", "git.remote", "image.generate"}',
-                'var egressKinds = []string{"llm", "web.fetch", "cloud", "go.toolchain", "market.remote", "mcp.remote", "git.remote", "image.generate"}',
+                'var egressKinds = []string{"llm", "web.fetch", "cloud", "feedback", "update", "go.toolchain", "market.remote", "mcp.remote", "git.remote", "image.generate", "browser_use"}',
+                'var egressKinds = []string{"llm", "web.fetch", "cloud", "update", "go.toolchain", "market.remote", "mcp.remote", "git.remote", "image.generate", "browser_use"}',
             )
         ],
         "targets": [EGRESS_CHECK],

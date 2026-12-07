@@ -24,10 +24,8 @@ const (
 	previewLimit  = 200
 )
 
-// 条款标题识别：只认「第X条」这一种中文法律文本最常见的编号格式，
-// 不做数字进制归一化（"第五条" 与 "第5条" 视为两个不同编号）、
-// 不做任何语义相似度匹配——宁可把本该配对的条款报成"双边都有但编号写法不同"，
-// 也不去猜两段文字是不是在说同一件事。
+// Only the literal clause-number form matched by clauseHeaderPattern is
+// recognized. Do not normalize number spellings or infer semantic equivalence.
 var clauseHeaderPattern = regexp.MustCompile(`^第[〇零一二三四五六七八九十百千万亿\d]+条`)
 
 type Tools struct {
@@ -135,12 +133,10 @@ type Result struct {
 	Counts           Counts       `json:"counts"`
 	Differences      []ClauseDiff `json:"differences_preview"`
 	PreviewTruncated bool         `json:"preview_truncated"`
-	// 诚实声明本工具的识别局限，而不是让前端或模型自己去猜测它做了什么。
+	// MatchingNote states the matcher's limits rather than leaving callers to infer them.
 	MatchingNote string `json:"matching_note"`
-	// 升级路由档位：只依据 counts 的真实数字做三级判定（自动批准/法务复核/
-	// 强制升级到合伙人审批），呼应《垂类桌面Agent设计规范》§2.4——
-	// 不是简单的批准/拒绝二元卡片。本工具只给出档位，不生成"退让方案"文字，
-	// 那需要人或模型对条款内容做实质判断，不是可以从计数推导的东西。
+	// EscalationLevel derives its three levels from counts alone. Concession
+	// wording requires substantive human or model judgment about clause content.
 	EscalationLevel string `json:"escalation_level"`
 	EscalationNote  string `json:"escalation_note"`
 }
@@ -264,9 +260,8 @@ func readClauses(ctx context.Context, path string) (*clauseSet, error) {
 			return
 		}
 		current.Body = strings.TrimSpace(strings.Join(bodyLines, "\n"))
-		// Text 把条款标题行本身的文字也纳入比较，不只比较标题之后另起的正文——
-		// CodeRabbit 指出的真实漏洞：来文"第一条 支付200元"与标准"第一条 支付100元"
-		// 两边差异文字恰好都落在标题行里，Body 都是空的，原先会被误判为完全一致。
+		// Include the title line in comparisons: differences such as payment
+		// amounts may appear there while Body is empty on both sides.
 		current.Text = strings.TrimSpace(strings.TrimSpace(current.Title) + "\n" + current.Body)
 		out.byNumber[current.Number] = append(out.byNumber[current.Number], *current)
 	}
@@ -284,8 +279,7 @@ func readClauses(ctx context.Context, path string) (*clauseSet, error) {
 		if current != nil {
 			bodyLines = append(bodyLines, line)
 		}
-		// 条款标题出现前的内容（合同头、甲乙方信息等）不计入任何条款正文，
-		// 既不报错也不强行归到某一条下——它本来就不属于任何一条。
+		// Content before the first clause belongs to no clause body.
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -340,8 +334,7 @@ func compareClauses(incoming, playbook *clauseSet) (*Result, []ClauseDiff, error
 		case len(pbRows) == 0:
 			status = "added_in_incoming"
 			result.Counts.AddedInIncoming++
-		// 用 Text（标题行文字 + 正文）判断是否完全一致，不是只比 Body——
-		// 标题行里的文字差异（如条款金额写在标题里）必须被判为 matched_differs。
+		// Compare title plus body so differences on the title line cannot match.
 		case incRows[0].Text == pbRows[0].Text:
 			result.Counts.MatchedIdentical++
 			continue
@@ -371,11 +364,10 @@ func compareClauses(incoming, playbook *clauseSet) (*Result, []ClauseDiff, error
 	return result, differences, nil
 }
 
-// escalationFor 把条款统计翻译成三级升级路由档位，判定依据只有真实计数，
-// 不掺入任何对条款内容的解读：
-//   - 红：标准条款缺失 / 双边都有但文字被改 / 同一编号单边重复——必须有人决定能不能接受
-//   - 黄：只有来文新增条款，原标准条款本身没被动——风险比红档低，但仍需确认新增条款是否可接受
-//   - 绿：双边条款逐字一致，没有需要人工介入的理由
+// escalationFor derives routing levels from counts without interpreting content:
+//   - Red: missing, modified, or duplicate standard clauses require partner approval.
+//   - Yellow: only incoming additions require review of their acceptability.
+//   - Green: identical clauses on both sides need no manual intervention.
 func escalationFor(c Counts) (level, note string) {
 	redTotal := c.MatchedDiffers + c.MissingInIncoming + c.DuplicateInIncoming + c.DuplicateInPlaybook
 	switch {
@@ -409,8 +401,7 @@ func writeOutputs(ctx context.Context, outputDir string, diffs []ClauseDiff, res
 	writer := csv.NewWriter(csvFile)
 	_ = writer.Write([]string{"number", "status", "incoming_title", "playbook_title", "incoming_row", "playbook_row"})
 	for _, d := range diffs {
-		// 条款标题来自原始文件内容，可能被写成形似公式的文字（如"第一条 =1+1"）；
-		// 和 Number 一样要走 csvCell 转义，否则导出后在 Excel 里会被当公式执行。
+		// Untrusted titles may look like spreadsheet formulas; escape them like Number.
 		_ = writer.Write([]string{
 			csvCell(d.Number), d.Status, csvCell(d.IncomingTitle), csvCell(d.PlaybookTitle),
 			fmt.Sprint(d.IncomingRow), fmt.Sprint(d.PlaybookRow),
