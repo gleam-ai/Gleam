@@ -135,15 +135,9 @@ func TestNameHitWeighsMoreThanDescription(t *testing.T) {
 	}
 }
 
-// TestD11Baseline_ComputerUseAndBrowserUseAlwaysKept guards 系统方案 §5.10's
-// "所有 agent 必须同时具备 computer use 与 browser use" requirement. Before this
-// guarantee existed, both tools only entered the schema budget when the goal
-// happened to contain a URL (see TestURLGoalKeepsFetchAndCUA) or scored high
-// by keyword match -- a role with a narrow Tools list (e.g.
-// finance_reconciler) running an ordinary goal with no matching keywords
-// could go a whole turn with neither tool actually reaching the model's
-// schema section, even though both are "registered". D11 requires them
-// unconditionally, not just for URL-shaped goals.
+// TestD11Baseline_ComputerUseAndBrowserUseAlwaysKept guards the D11 requirement
+// that every agent includes computer_use and browser_use unconditionally, even
+// for narrow roles and goals without matching keywords.
 func TestD11Baseline_ComputerUseAndBrowserUseAlwaysKept(t *testing.T) {
 	tools := []*fakeTool{
 		{name: "reply", desc: "直接向用户回复文字"},

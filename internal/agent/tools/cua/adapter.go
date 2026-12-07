@@ -90,16 +90,12 @@ func (cu *ComputerUse) Description() string {
 }
 
 // Permission defaults to L2 (full_access): click/type_text/open_app inject
-// real input into this machine, and 系统方案 §5.7/§5.10 deliberately keeps
-// screen input injection un-bypassable -- it must ask every single time, not
-// just once per session or via a whole-plan pre-approval.
+// real input into this machine and must ask every time, never bypassable via
+// session trust or whole-plan pre-approval.
 func (cu *ComputerUse) Permission() types.Permission { return types.PermissionFullAccess }
 
-// PermissionForArgs downgrades only the screenshot action to L1, matching
-// 系统方案 §5.10's "截图建议 L1（会话内确认一次）" -- it observes the screen
-// but does not act on it, so it can be approved once per session like other
-// local reads (see sessionTrustTools in internal/harness/safety). Every
-// other action keeps the tool's L2 default.
+// PermissionForArgs downgrades only screenshot to L1: it observes rather than
+// acts, so it can be approved once per session like other local reads.
 func (cu *ComputerUse) PermissionForArgs(args map[string]any) types.Permission {
 	if strings.ToLower(toolutil.Str(args, "action")) == "screenshot" {
 		return types.PermissionUserApproved

@@ -63,10 +63,7 @@ const ICONS = {
   gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
 };
 
-// ROLE_ICON_SVG 给角色选择器每一项配一个线描图标,风格与上面 ICONS 一致
-// （24x24、currentColor、stroke-width 2、圆端点），不是另起一套视觉语言。
-// 没有命中的角色 id 落到 default：一个中性圆圈，不会因为新增角色忘记
-// 加图标而整行渲染缺失。
+// Unknown role IDs fall back to a neutral icon so new roles never lose rendering.
 const ROLE_ICON_SVG = {
   general:
     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="3.3"/><path d="M5 20c0-3.6 3-5.8 7-5.8s7 2.2 7 5.8"/></svg>',
@@ -610,8 +607,7 @@ function setConn(state) {
 const tasks = new Map();
 let currentMode = 'auto';
 let currentTask = 'work';
-// 引导流程里选过垂类角色的话，这台机器下次打开直接用那个角色——
-// 本机 localStorage 持久化，和 gleam-onboarding-done 同一套边界，不跨设备同步。
+// Persist the onboarding role locally; it is not synchronized across devices.
 let currentRole = localStorage.getItem('gleam-default-role') || 'general';
 
 const PERM_FRIENDLY = {
@@ -4651,22 +4647,16 @@ const AUDIT_LABEL = {
   approved: '已放行',
   auto: '自动放行',
   reviewed_block: '审核模型加拦',
-  // blocked：L3 硬拦截，系统层面直接拒绝，从未进入过审批环节。
+  // blocked is an L3 denial that never reaches the approval flow.
   blocked: '系统硬拦截',
   manual_revert: '用户手动还原',
 };
 
-// TLP_LABEL 是本地对工具敏感度的粗粒度判断，不是官方合规分级（见
-// security_handlers.go 的 toolTLP 注释），只用来在留痕列表里加一个
-// 可筛选的小标。
+// TLP is a coarse local sensitivity label for audit filtering, not compliance rating.
 const TLP_LABEL = { red: '高敏感', amber: '内部', green: '可对外' };
 
-// auditTlpFilter 记录当前选中的筛选芯片，'all' 表示不筛选。
 let auditTlpFilter = 'all';
-// auditRequestSeq 给每次 loadAudit 调用发一个递增号；请求返回时只有
-// 序号仍是"最新一次"才允许更新界面——避免快速切换筛选芯片时，后发
-// 先至的旧请求用过期结果覆盖了新筛选已经显示的内容（成功/空状态/
-// 错误三种结果都要受这个保护，不止是成功路径）。
+// Only the latest loadAudit response may update success, empty, or error states.
 let auditRequestSeq = 0;
 
 function auditEntriesHTML(list) {
@@ -4682,8 +4672,7 @@ function auditEntriesHTML(list) {
       const detail = e.detail
         ? `<div class="audit-detail">${esc(e.detail)}</div>`
         : '';
-      // 只展示哈希片段用于肉眼核对，不是让用户去背整条哈希；
-      // 没有 hash 字段的是功能上线前的历史记录，诚实标注"链外历史"。
+      // Entries without a hash predate the hash chain.
       const hashLine = e.hash
         ? `<div class="audit-hash">${esc(e.hash.slice(0, 12))}…</div>`
         : `<div class="audit-hash audit-hash--legacy">链外历史</div>`;
@@ -4721,9 +4710,7 @@ async function loadAudit() {
     if (!stillCurrent()) return;
     const list = data.entries || [];
     if (!list.length) {
-      // 筛选是在服务端"最近 30 条"范围内做的，不是全量留痕里筛选——
-      // 空状态必须点出这个边界，否则"没有高敏感记录"会被误读成
-      // "从未发生过高敏感操作"，而真实情况可能只是它排在 30 条之外。
+      // Filtering covers only the latest 30 entries, not the entire audit history.
       box.innerHTML =
         filterAtRequest !== 'all'
           ? '<p class="empty-hint">最近 30 条留痕里没有这个分级，换一个分级看看，或点"全部"——更早的记录未参与本次筛选。</p>'
@@ -4746,8 +4733,7 @@ function bindAuditTlpFilter() {
       row.querySelectorAll('.tlp-chip').forEach((b) => {
         const selected = b === btn;
         b.classList.toggle('tlp-chip--sel', selected);
-        // aria-pressed 是读屏软件识别"当前选中哪个分级"的唯一依据——
-        // 纯 CSS class 的高亮对它不可见。
+        // Screen readers rely on aria-pressed; CSS highlighting is invisible to them.
         b.setAttribute('aria-pressed', selected ? 'true' : 'false');
       });
       loadAudit();
@@ -4756,12 +4742,8 @@ function bindAuditTlpFilter() {
 }
 bindAuditTlpFilter();
 
-// roleScopeHTML 把"角色声明的工具范围"和"该角色名下任务实际调用过的
-// 工具"对照展示；declared 为空的角色（如 general）视为不限定范围，
-// 不展示 drift 提示，只列出观察到的工具，避免把"本来没设限"误报成异常。
-// roles 为空但 overrides 非空时（用户在设置里调整过工具权限，但还没
-// 跑过任何带角色归档的任务）不能提前 return——那样会把已经存在的
-// 策略覆盖信息也一起藏起来，让用户以为自己什么都没配置过。
+// Empty declared tool lists are unbounded, so show observations without drift.
+// Show policy overrides even when no role-tagged tasks have been archived yet.
 function roleScopeHTML(data) {
   const roles = data.roles || [];
   const overrides = data.overrides || [];
@@ -7277,9 +7259,8 @@ function convoBubble(m) {
   }
   if (m.role === 'assistant' && m.task_id) {
     appendMsgActs(body, m);
-    // 历史对话重新打开时走的是归档消息渲染路径（这个函数），和实时完成
-    // 路径（convoComplete）是两条不同入口——此前只有这条路径漏了对账/
-    // 合同审查/跨账套勾稽三个结果面板，重新打开后它们会直接消失。
+    // Archived messages and live completion use different paths; restore the
+    // finance, legal, and accounting panels that only the archived path omitted.
     restoreResultPanels(body, m.task_id);
   }
   if (m.role === 'assistant' && m.status && m.status !== 'success') {
@@ -7294,9 +7275,8 @@ function convoBubble(m) {
   return wrap;
 }
 
-// restoreResultPanels 给归档对话里的一条助手消息补齐三个结果面板——这些
-// 面板需要完整任务结果（steps、role），而历史消息对象本身只带轻量字段，
-// 所以单独向 /api/goals/{taskID} 取一次已经存好的结果，不重新跑工具。
+// These panels need full task results (steps and role), which archived messages
+// omit; fetch the saved result without rerunning tools.
 async function restoreResultPanels(bodyEl, taskID) {
   let info;
   try {
