@@ -198,6 +198,20 @@ func (p *Planner) selectTools(goal string, tools []types.Tool, n int) []types.To
 			keep(t)
 		}
 	}
+	// D11 baseline (系统方案 §5.10): every agent must have computer use AND
+	// browser use "具备"（已注册 + 会被附上 schema），unconditionally -- not
+	// just when the goal happens to contain a URL (that's the narrower
+	// web.fetch/computer_use pairing below) or scores high by keyword match.
+	// Without this, a role whose Tools list is narrow (e.g.
+	// finance_reconciler) and a goal with no matching keywords could run its
+	// whole task under the default 12-tool budget without either capability
+	// ever reaching the model's schema section -- "registered in Reg" is not
+	// the same as "the model can see it this turn".
+	for _, name := range []string{"computer_use", "browser_use"} {
+		if t, ok := p.Reg.Get(name); ok {
+			keep(t)
+		}
+	}
 	if p.TaskMode == "code" {
 		for _, name := range []string{"file.write", "file.read", "file.list", "file.search", "shell.exec"} {
 			if t, ok := p.Reg.Get(name); ok {

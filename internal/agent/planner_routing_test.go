@@ -134,3 +134,44 @@ func TestNameHitWeighsMoreThanDescription(t *testing.T) {
 		t.Fatalf("名称命中应排在描述命中之前，实际顺序 %v", got)
 	}
 }
+
+// TestD11Baseline_ComputerUseAndBrowserUseAlwaysKept guards 系统方案 §5.10's
+// "所有 agent 必须同时具备 computer use 与 browser use" requirement. Before this
+// guarantee existed, both tools only entered the schema budget when the goal
+// happened to contain a URL (see TestURLGoalKeepsFetchAndCUA) or scored high
+// by keyword match -- a role with a narrow Tools list (e.g.
+// finance_reconciler) running an ordinary goal with no matching keywords
+// could go a whole turn with neither tool actually reaching the model's
+// schema section, even though both are "registered". D11 requires them
+// unconditionally, not just for URL-shaped goals.
+func TestD11Baseline_ComputerUseAndBrowserUseAlwaysKept(t *testing.T) {
+	tools := []*fakeTool{
+		{name: "reply", desc: "直接向用户回复文字"},
+		{name: "computer_use", desc: "控制桌面应用：截屏、点击屏幕坐标、输入文本、启动应用或打开网址。"},
+		{name: "browser_use", desc: "浏览器自动化：打开网页、读取正文、按选择器点击/输入、截图。"},
+	}
+	// Filler tools crowd the budget so the two baseline tools can only
+	// survive if something keeps them ahead of ordinary scoring/fallback.
+	for i := 0; i < 15; i++ {
+		tools = append(tools, &fakeTool{name: fmt.Sprintf("filler.%02d", i), desc: "与目标无关的工具"})
+	}
+	p := &Planner{Reg: routingRegistry(tools...), MaxToolSchemas: 3}
+
+	// Deliberately no URL, no keyword overlap with either tool's name or
+	// description -- the one case the old URL-only pairing did not cover.
+	got := p.SelectTools("帮我整理一下这份财务台账的小计")
+	has := func(name string) bool {
+		for _, n := range got {
+			if n == name {
+				return true
+			}
+		}
+		return false
+	}
+	if !has("computer_use") {
+		t.Fatalf("D11 基线：computer_use 必须始终具备，与目标文字无关，实际 %v", got)
+	}
+	if !has("browser_use") {
+		t.Fatalf("D11 基线：browser_use 必须始终具备，与目标文字无关，实际 %v", got)
+	}
+}

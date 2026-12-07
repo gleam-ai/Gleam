@@ -40,6 +40,14 @@ func (t *Tool) Description() string {
 func (t *Tool) Permission() types.Permission {
 	return types.PermissionFullAccess
 }
+
+// Command implements types.CommandAware so the Gate can apply its L3
+// lexical hard-block (rm -rf /, format, shutdown, reg delete, ...) before
+// this ever reaches Execute. A missing/invalid command returns "" here;
+// Execute still does its own validation and reports that separately.
+func (t *Tool) Command(args map[string]any) string {
+	return toolutil.Str(args, "command")
+}
 func (t *Tool) Schema() map[string]any {
 	return toolutil.Schema("执行 Shell 命令", []string{"command"}, map[string]any{
 		"command":     toolutil.SchemaProp("要执行的命令", "string"),

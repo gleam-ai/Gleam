@@ -26,8 +26,19 @@ func TestComputerUse_ToolContract(t *testing.T) {
 	if cu.Name() != "computer_use" {
 		t.Errorf("name = %q", cu.Name())
 	}
-	if cu.Permission() != types.PermissionUserApproved {
-		t.Errorf("permission = %v, want user_approved", cu.Permission())
+	// Base permission is now L2 (full_access): click/type_text/open_app
+	// inject real input and must ask every time, never bypassable via
+	// session trust or a whole-plan pre-approval (系统方案 §5.7/§5.10).
+	// Only screenshot is downgraded to L1 via PermissionForArgs, since it
+	// observes rather than acts.
+	if cu.Permission() != types.PermissionFullAccess {
+		t.Errorf("permission = %v, want full_access", cu.Permission())
+	}
+	if got := cu.PermissionForArgs(map[string]any{"action": "screenshot"}); got != types.PermissionUserApproved {
+		t.Errorf("screenshot permission = %v, want user_approved (L1)", got)
+	}
+	if got := cu.PermissionForArgs(map[string]any{"action": "click"}); got != types.PermissionFullAccess {
+		t.Errorf("click permission = %v, want full_access (L2, unchanged)", got)
 	}
 	if strings.TrimSpace(cu.Description()) == "" {
 		t.Error("description 不能为空")
