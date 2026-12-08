@@ -667,8 +667,7 @@ func (e *Executor) awaitApproval(ctx context.Context, r *types.StepResult, taskI
 		case !approved:
 			action = "denied"
 		}
-		// RequestID = step.ID：让留痕可以被精确追溯回具体那一次任务步骤，
-		// 不是只能按工具名模糊归堆、靠时间段去猜是哪一次。
+		// RequestID = step.ID links each audit entry to its exact task step.
 		e.Gate.Record(safety.AuditEntry{
 			Tool: step.Tool, Risk: dec.Risk, Action: action, RequestID: step.ID,
 			Reason: dec.Reason, Detail: note,

@@ -33,23 +33,18 @@ type Gate struct {
 	auditMu         sync.Mutex
 	audit           []AuditEntry
 	auditPath       string
-	// lastHash 是链上最后一条记录的哈希，只在持有 auditMu 时读写。
+	// lastHash is read and written only while holding auditMu.
 	lastHash string
-	// lastAppendErr/failedAppends 记录落盘失败的情况：失败的记录不会推进
-	// lastHash（否则后续记录会引用一条文件里实际不存在的哈希），但也不能
-	// 直接丢弃——留在这里供人工发现与恢复，不混入哈希链参与校验。
+	// Failed appends do not advance lastHash, which would reference a hash
+	// absent from disk. Retain them outside the chain for investigation and recovery.
 	lastAppendErr error
 	failedAppends []AuditEntry
-	// lastSyncWarning 记录"数据已写入但未确认落盘持久化"的最近一次 Sync
-	// 错误，和 lastAppendErr（数据根本没写入）分开追踪——这两者的严重
-	// 程度不同：前者只是极小概率在硬件断电时丢失这一条，正常重启能看到
-	// 它；后者是这条记录从未进入文件，必须阻止哈希链往前走。
+	// lastSyncWarning tracks writes not confirmed durable by Sync, separately
+	// from appends that never entered the file and must stop the chain.
 	lastSyncWarning error
-	// pendingRecovery/pendingRecoveryOffset 记录一次失败追加等待修复的
-	// 状态：pendingRecoveryOffset 是尝试写入前观察到的文件大小（截断点），
-	// pendingRecovery 是没能确认落盘的那条记录本身。非 nil 时代表审计
-	// 文件处于"待修复"，下一次 Record 调用会先尝试修复它——截断回这个
-	// 边界、整条重写——修复不成功就不让新记录越过这个缺口继续推进哈希链。
+	// pendingRecoveryOffset is the pre-write file size used as the truncation
+	// point. Until Record repairs the incomplete append, new records must not
+	// advance the chain across the gap.
 	pendingRecovery       *AuditEntry
 	pendingRecoveryOffset int64
 	pendingMu             sync.Mutex
@@ -162,10 +157,9 @@ type AuditEntry struct {
 	ElapsedMS   int64     `json:"elapsed_ms,omitempty"`
 	Egress      string    `json:"egress,omitempty"`
 	EgressBytes int       `json:"egress_bytes,omitempty"`
-	// Hash/PrevHash 构成一条可验证的哈希链：每条记录的 Hash 由 PrevHash
-	// 与本条其余字段算出，篡改或删除任意一条都会让后续哈希对不上。
-	// 早于本功能上线的历史记录没有这两个字段，验证时单独标注为"链外历史"，
-	// 不会被误报成被篡改。
+	// Hash/PrevHash form a verifiable chain: Hash covers PrevHash and the
+	// remaining fields, so modifying or deleting a record breaks later links.
+	// Pre-chain history lacks these fields and is excluded from verification.
 	Hash     string `json:"hash,omitempty"`
 	PrevHash string `json:"prev_hash,omitempty"`
 }
@@ -468,9 +462,9 @@ var forbiddenCommandPrefixes = []struct{ sub, why string }{
 }
 
 // forbiddenCommand is the L3 lexical check for shell-like tools: a short,
-// deliberately conservative list of the catastrophic patterns 系统方案 §5.7
-// names explicitly (rm -rf /, format, shutdown, reg delete). It is not a
-// general danger-word scanner -- a broad scan would both over-block
+// deliberately conservative list of catastrophic patterns (rm -rf /, format,
+// shutdown, reg delete). It is not a general danger-word scanner -- a broad scan
+// would both over-block
 // legitimate work (e.g. "rm -rf ./node_modules") and give a false sense of
 // completeness against deliberate rephrasing. Anything not on this short
 // list still goes through the normal L1/L2 approval path.
@@ -687,9 +681,8 @@ func (g *Gate) OverrideOf(name string) (types.Permission, bool) {
 	return p, ok
 }
 
-// ListToolPermissionOverrides 返回用户在设置里手动调整过的工具权限覆盖
-// （只含显式设置过的条目，不含工具自身默认权限）。角色范围面板据此展示
-// "策略覆盖"，不重新发明一套记忆机制——这里就是 toolPerm 本身。
+// ListToolPermissionOverrides returns explicit user-configured permission
+// overrides, excluding tool defaults.
 func (g *Gate) ListToolPermissionOverrides() map[string]types.Permission {
 	g.mu.RLock()
 	defer g.mu.RUnlock()
@@ -707,10 +700,8 @@ func (g *Gate) SetAuditPath(p string) {
 	g.auditMu.Lock()
 	g.auditPath = p
 	g.auditMu.Unlock()
-	// 续接哈希链：读已存在文件的最后一条记录的 Hash，作为本次运行的链起点，
-	// 这样跨重启也能验证连续性，不会被误判成"链在重启处断开"。
-	// 只在当前还没有任何记录（g.lastHash 为空）时才回填，避免覆盖本次运行
-	// 已经记录过的真实哈希。
+	// Resume from the existing chain tip only when this process has no
+	// records, preserving continuity across restarts.
 	last := lastHashFromFile(p)
 	if last == "" {
 		return
@@ -727,8 +718,7 @@ func lastHashFromFile(path string) string {
 	if err != nil || len(entries) == 0 {
 		return ""
 	}
-	// LoadAuditLog 按最新在前返回（与 RecentAudit 的顺序一致），
-	// 所以从下标 0 开始找到的第一条就是时间上最新的一条。
+	// LoadAuditLog returns newest first, matching RecentAudit.
 	for _, e := range entries {
 		if e.Hash != "" {
 			return e.Hash
@@ -737,14 +727,11 @@ func lastHashFromFile(path string) string {
 	return ""
 }
 
-// computeAuditHash 把上一条哈希与本条记录的全部持久化字段拼接后取 SHA-256。
-// 每个字段前缀 8 字节大端长度，而不是用分隔符分隔——分隔符方案在字段本身
-// 可能包含该分隔符时会产生哈希碰撞（例如 Reason="r", Detail="x\x1fy" 与
-// Reason="r\x1fx", Detail="y" 会拼出完全相同的输入，而 Detail 恰好是审批
-// 备注这种用户可自由输入的字段）；长度前缀不存在这种歧义。
-// ElapsedMS/Egress/EgressBytes 也纳入哈希——此前漏掉这三个字段，意味着
-// 篡改耗时或出网记录不会让校验失败，这与"完整性校验"的名字不符。
-// 故意不纳入 Hash/PrevHash 自身，否则无法在算出 Hash 之前使用它。
+// computeAuditHash hashes PrevHash and every other persisted field with SHA-256.
+// Each field uses an 8-byte big-endian length prefix rather than a delimiter,
+// which could occur inside user-supplied values and create ambiguous inputs.
+// ElapsedMS, Egress, and EgressBytes are covered so tampering with those fields
+// also fails verification. Hash and PrevHash themselves are excluded by definition.
 func computeAuditHash(prevHash string, e AuditEntry) string {
 	h := sha256.New()
 	write := func(s string) {
@@ -789,11 +776,9 @@ func (g *Gate) Record(e AuditEntry) {
 
 	path := g.auditPath
 	if path != "" && g.pendingRecovery != nil {
-		// 上一次追加失败、还没被确认落盘：在接受任何新记录之前先尝试
-		// 修复它——截断回那次尝试之前的文件边界（撤销可能写入的半截
-		// 内容），再整条重写一次。只有修复成功，哈希链才重新接受新
-		// 记录；否则新记录会越过一个未修复的缺口继续往前推，让磁盘
-		// 文件和哈希链永久对不上。
+		// Before accepting a new record, truncate any partial failed append at
+		// its recorded boundary and rewrite it in full. Until recovery succeeds,
+		// advancing the chain would leave disk and chain permanently inconsistent.
 		if err := recoverFailedAppendLocked(path, g.pendingRecoveryOffset, *g.pendingRecovery); err != nil {
 			g.lastAppendErr = err
 			g.failedAppends = append(g.failedAppends, e)
@@ -816,17 +801,13 @@ func (g *Gate) Record(e AuditEntry) {
 	e.Hash = computeAuditHash(prev, e)
 
 	if path != "" {
-		// 哈希顺序必须和落盘顺序一致：在释放锁之前完成写入，不能先算完
-		// 哈希就放开锁——否则两个并发的 Record 调用可能按 A、B 顺序算出
-		// 哈希，却按 B、A 顺序写入文件，让哈希链在磁盘上"看起来"断裂，
-		// 而代码本身其实没有被篡改。
+		// Keep hashing and disk writes in one order under the lock; otherwise
+		// concurrent records could hash A then B but persist B then A.
 		written, boundary, syncErr, err := g.appendAuditLineLocked(path, e)
 		if !written {
-			// 落盘失败：绝不让 lastHash 往前走，否则下一条成功写入的记录
-			// 会引用一条实际上不存在于文件里的哈希，造成永久性断链。
-			// 记住这次尝试前的文件边界与这条记录本身，下一次 Record
-			// 调用会先尝试修复它；同时也留一份到 failedAppends 供人工
-			// 核实——它从未被真正持久化。
+			// Never advance lastHash after a failed write: the next successful
+			// record would reference a hash absent from disk. Retain the boundary
+			// and record for recovery and investigation.
 			g.lastAppendErr = err
 			g.pendingRecovery = &e
 			g.pendingRecoveryOffset = boundary
@@ -837,11 +818,9 @@ func (g *Gate) Record(e AuditEntry) {
 			return
 		}
 		if syncErr != nil {
-			// Write 已经成功，字节已经在文件里；Sync 只是没能确认"硬件
-			// 断电也不丢"这层更强的持久化保证，不代表这条记录没被记上。
-			// 必须继续推进 lastHash——如果在这里也当失败处理，磁盘上会
-			// 出现一条"没被哈希链追踪"的记录，下一条成功记录引用的
-			// PrevHash 就对不上它，校验会误报链条断裂。
+			// A successful Write is already durable enough for readers; Sync
+			// only adds the power-loss guarantee. Keep lastHash advancing or the
+			// next record would reference a PrevHash missing from disk.
 			g.lastSyncWarning = syncErr
 		}
 	}
@@ -852,8 +831,8 @@ func (g *Gate) Record(e AuditEntry) {
 	}
 }
 
-// LastAppendError 返回最近一次落盘失败的错误（从未失败过则为 nil）——
-// 磁盘写失败不该只悄悄留在内存里，调用方可以用它来提示用户。
+// LastAppendError returns the latest write failure, if any, so callers can
+// surface it instead of hiding it in memory.
 func (g *Gate) LastAppendError() error {
 	if g == nil {
 		return nil
@@ -863,11 +842,9 @@ func (g *Gate) LastAppendError() error {
 	return g.lastAppendErr
 }
 
-// AuditHalted 报告是否存在一次尚未修复的失败追加。为真时，Record 每次
-// 调用都会先尝试修复它（截断回记录的边界、整条重写），不会让新记录越过
-// 这个缺口继续推进哈希链；新记录在修复成功之前仍能在 FailedAppends 里
-// 看到。底层磁盘故障一旦解除，下一次 Record 调用会自动修复并恢复正常，
-// 不需要额外的人工重置动作。
+// AuditHalted reports an unrepaired failed append. Each Record retries recovery;
+// until it succeeds, new records remain in FailedAppends without advancing the
+// chain. Recovery resumes automatically once the underlying disk fault clears.
 func (g *Gate) AuditHalted() bool {
 	if g == nil {
 		return false
@@ -877,10 +854,9 @@ func (g *Gate) AuditHalted() bool {
 	return g.pendingRecovery != nil
 }
 
-// LastSyncWarning 返回最近一次"数据已写入但未确认落盘持久化"的 Sync 错误
-// （从未出现过则为 nil）。这类异常不影响哈希链的逻辑一致性——记录已经
-// 推进了 lastHash、也在展示列表里——只代表失去了"硬件断电也不丢"这层
-// 更强的持久化保证，值得暴露给用户，但不等同于记录丢失。
+// LastSyncWarning returns the latest Sync failure after a successful write.
+// The record remains in the file and chain; only the stronger power-loss
+// durability guarantee is unavailable, so this is not equivalent to data loss.
 func (g *Gate) LastSyncWarning() error {
 	if g == nil {
 		return nil
@@ -890,7 +866,8 @@ func (g *Gate) LastSyncWarning() error {
 	return g.lastSyncWarning
 }
 
-// FailedAppends 返回因落盘失败而未进入哈希链、仍留存待人工核实的记录。
+// FailedAppends returns records not persisted into the hash chain, retained for
+// investigation.
 func (g *Gate) FailedAppends() []AuditEntry {
 	if g == nil {
 		return nil
@@ -913,21 +890,17 @@ func (g *Gate) RecordEgress(kind, host string, nbytes int) {
 	})
 }
 
-// appendAuditLineLocked 必须在持有 auditMu 时调用：把哈希计算和落盘写入
-// 绑定在同一把锁下，确保并发的 Record 调用在磁盘上的落盘顺序永远和它们
-// 算哈希的顺序一致。返回真实错误而不是静默吞掉——调用方据此决定是否推进
-// lastHash，写失败时绝不能假装"已经记上了"。
+// appendAuditLineLocked must be called with auditMu held so hashing and disk
+// order stay identical for concurrent Record calls. Return errors so callers
+// can avoid advancing lastHash after a failed write.
 //
-// written 和 syncErr 是两种不同严重程度的结果，必须分开返回：Write 成功
-// 后字节已经进入文件，任何读取者（包括重启后的 LoadAuditLog）都会看到它；
-// Sync 失败只是丢失了"硬件断电也不丢数据"这一层更强的持久化保证，不代表
-// 这条记录没被记上。如果把 Sync 失败也当作整体失败处理、不推进 lastHash，
-// 磁盘文件里就会出现一条"没被哈希链追踪"的记录，下一条成功记录会引用
-// 错误的 PrevHash，校验时报告链条断裂——而实际上没有任何人篡改过任何东西。
+// Separate written from syncErr: Write success makes the record visible to all
+// readers, while Sync failure only loses the power-loss durability guarantee.
+// Treating the latter as a failed append would leave the file with an untracked
+// record and break the chain without any tampering.
 //
-// boundary 是尝试写入前观察到的文件大小：写入失败时，调用方把它记下来
-// 作为将来修复这次失败追加的截断点——截断回这里就能撤销任何可能已经
-// 写入的半截字节，再重新完整写一次。
+// boundary records the pre-write file size so recovery can truncate partial
+// bytes and rewrite the complete record.
 func (g *Gate) appendAuditLineLocked(path string, e AuditEntry) (written bool, boundary int64, syncErr error, err error) {
 	data, err := json.Marshal(e)
 	if err != nil {
@@ -950,10 +923,9 @@ func (g *Gate) appendAuditLineLocked(path string, e AuditEntry) (written bool, b
 	return true, boundary, f.Sync(), nil
 }
 
-// recoverFailedAppendLocked 必须在持有 auditMu 时调用：修复一次失败的
-// 追加——先把文件截断回那次尝试之前记录的边界（撤销任何可能已经写入的
-// 半截字节），再把这条记录完整重写一次并 Sync。成功后这条记录才真正
-// 算进了持久化文件，可以重新加入哈希链。
+// recoverFailedAppendLocked must be called with auditMu held. Truncate the
+// partial append at its recorded boundary, rewrite the record in full, and Sync
+// before it can rejoin the chain.
 func recoverFailedAppendLocked(path string, boundary int64, e AuditEntry) error {
 	data, err := json.Marshal(e)
 	if err != nil {
@@ -976,19 +948,18 @@ func recoverFailedAppendLocked(path string, boundary int64, e AuditEntry) error 
 	return f.Sync()
 }
 
-// AuditChainResult 是哈希链验证的结果：OK 为假时，BrokenAt 指出按时间正序
-// （先后发生顺序）数第几条开始对不上——不是"第几条被改了"的确诊，只是
-// "从这条起，链条就接不上了"，具体是这条被改还是它前面的被改，仍需人工核对。
+// AuditChainResult reports the first chronological entry whose link fails.
+// BrokenAt does not identify which record was modified: that record or an
+// earlier one may have changed.
 type AuditChainResult struct {
 	OK       bool `json:"ok"`
 	Checked  int  `json:"checked"`
 	BrokenAt int  `json:"broken_at,omitempty"`
 }
 
-// VerifyAuditChain 校验一段按时间正序排列的留痕记录。早于哈希链功能上线的
-// 历史记录（Hash 为空）不参与校验，只统计它们之后、真正带哈希的那一段；
-// 没有任何带哈希的记录时返回 OK=true、Checked=0，诚实表示"无可验证内容"，
-// 不是"验证通过"的断言。
+// VerifyAuditChain checks chronologically ordered entries. Pre-chain records
+// without hashes are excluded. No hashed records means OK=true, Checked=0,
+// signifying nothing to verify rather than a successful integrity check.
 func VerifyAuditChain(entries []AuditEntry) AuditChainResult {
 	start := 0
 	for start < len(entries) && entries[start].Hash == "" {
@@ -1042,10 +1013,9 @@ func LoadAuditLog(path string, n int) ([]AuditEntry, error) {
 	return out, nil
 }
 
-// LoadAuditLogStrict 是 LoadAuditLog 的严格版本，专供完整性校验使用：
-// 遇到任何一行解析失败就立即报错返回，不像 LoadAuditLog 那样为了展示
-// 友好而悄悄跳过坏行。用在校验场景下，静默跳过意味着文件尾部如果有一条
-// 记录被写坏成非法 JSON，校验器压根看不到它，却仍然可能报告"全部通过"。
+// LoadAuditLogStrict is for integrity verification: unlike the display-friendly
+// LoadAuditLog, it fails on any malformed line so corrupt records cannot be
+// silently skipped before reporting success.
 func LoadAuditLogStrict(path string) ([]AuditEntry, error) {
 	if path == "" {
 		return nil, nil
@@ -1060,10 +1030,8 @@ func LoadAuditLogStrict(path string) ([]AuditEntry, error) {
 	defer f.Close()
 	var out []AuditEntry
 	sc := bufio.NewScanner(f)
-	// Detail 字段（审批备注）理论上可以很大，json.Marshal 对 <、>、& 这类
-	// 字符还会再膨胀（每个字符变成 6 字节转义），最坏情况下一行可能远超
-	// 1MiB；上限设太小会让一条合法的大备注被误判成"这一行解析失败"，
-	// 牵连到本来完全正常的整段校验。16MiB 留出远超常见用量的余量。
+	// Large approval details and JSON escaping can make a line far exceed 1 MiB.
+	// A smaller limit would reject valid records; 16 MiB leaves ample headroom.
 	sc.Buffer(make([]byte, 0, 64*1024), 16*1024*1024)
 	lineNo := 0
 	for sc.Scan() {

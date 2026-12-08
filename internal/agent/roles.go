@@ -13,10 +13,8 @@ type ExpertRole struct {
 	OutputFormat    string   `json:"output_format,omitempty"`
 	Tools           []string `json:"tools,omitempty"`
 	ModelTier       string   `json:"model_tier,omitempty"`
-	// Vertical 标记这个角色是不是财税/法务/会计这类垂类专员角色——前端据此把
-	// 角色选择器分成"通用"与"垂类专员"两组展示，而不是在 JS 里硬编码一份
-	// role id 清单（硬编码清单会在新增垂类角色时悄悄漏掉，这里由声明角色的
-	// 同一处数据直接携带分组真相）。
+	// Vertical groups specialist roles in the role picker without duplicating
+	// a role ID list in JavaScript.
 	Vertical bool `json:"vertical,omitempty"`
 }
 
