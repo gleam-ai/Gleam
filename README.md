@@ -13,7 +13,7 @@
 [![License](https://img.shields.io/github/license/gleam-ai/Gleam?color=22c55e)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.22+-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 
-[Download v0.0.44](https://github.com/gleam-ai/Gleam/releases/latest) · [Website](https://gleam.wangjn.top) · [Docs](docs/)
+[Download v0.0.46](https://github.com/gleam-ai/Gleam/releases/latest) · [Website](https://gleam.wangjn.top) · [Docs](docs/)
 
 </div>
 
@@ -25,16 +25,14 @@ Built from scratch in Go with **zero third-party dependencies**, the core is a s
 
 <img src="assets/screenshots/gleam-desktop-2026-10-23.png" alt="Gleam Desktop with CUA Integration">
 
-## What's new in v0.0.44
+## What's new in v0.0.46
 
-- **Finance Reconciler expert**: deterministic local CSV reconciliation for transaction IDs, dates, and integer-cent amounts, with matched, amount, date, one-sided, and duplicate-ID classifications
-- **Verifiable UI results**: totals, source hashes, output paths, and a preview of every difference category come from tool output, not model narration
-- **Safer file handling**: workspace-bound paths, symlink/hardlink alias rejection, formula-cell escaping, unique atomic outputs, and read-only source files
-- **Role traceability**: expert identity is retained from quick start through task cards and archives; 44 built-in tools and 8 expert roles
-- **Evidence-safe replies**: misplaced dependencies are normalized, whole-object references become composable text, malformed markers cannot hide later references, composer outputs with unresolved references fall back to interpolated evidence, and unresolved final replies can never count as success
-- **Unambiguous reconciliation totals**: machine-readable `difference_formula` keeps tool output, model replies, and the desktop result card aligned on “right minus left”
+- **Browser automation baseline**: four permission tiers (L0–L3) and the `browser_use` tool for navigation, reading, interaction, and screenshots, with audit logging and explicit approval boundaries
+- **Finance workspace**: local bank and intercompany CSV reconciliation with Chinese/English header aliases, ambiguous-column rejection, paginated differences, source-row SHA-256 verification, and report downloads
+- **Stronger reconciliation results**: deterministic integer-cent matching, duplicate and one-sided record classification, source fingerprints, and workspace-bound input/output paths
+- **Release reliability**: synchronized desktop/CLI versions, refreshed mutation anchors, and a clean comment-policy baseline
 
-v0.0.43 unified the desktop IPC contract, moved computer-use execution into the Go runtime, made capability health honest, and completed the direct-call audit trail. Earlier releases (v0.0.27–v0.0.42) are documented in [CHANGELOG.md](CHANGELOG.md); per-version release notes and publishing guides are archived under [docs/releases/](docs/releases/).
+v0.0.45 added vertical role grouping, banking audit hash chains, and TLP-aware audit filtering. v0.0.44 introduced deterministic CSV reconciliation and evidence-safe replies. Earlier releases (v0.0.27–v0.0.43) are documented in [CHANGELOG.md](CHANGELOG.md); per-version release notes and publishing guides are archived under [docs/releases/](docs/releases/).
 
 ## What you get
 
@@ -42,7 +40,7 @@ v0.0.43 unified the desktop IPC contract, moved computer-use execution into the 
 - **Desktop Control (CUA)** — Natural language control of Chrome, WeChat, VSCode via Windows UI Automation
 - **Local-first** — conversations, memory, tasks, and audit logs stay on your machine by default
 - **24 LLM providers** — GLM, DeepSeek, Kimi, Qwen, OpenAI, Anthropic, OpenRouter, and more, with multi-model tier routing
-- **44 built-in tools** — file, shell, web, git, desktop integration, memory, scheduling — plus MCP for unlimited extensions
+- **45 built-in tools** — file, shell, web, browser automation, git, desktop integration, memory, scheduling — plus MCP for unlimited extensions
 - **8 expert roles** — general assistant, analyst, writer, engineer, PM, researcher, finance reconciler, and ops — plus custom roles
 - **Skill system** — successful executions crystallize into reusable, versioned skills with success-rate tracking
 - **Token efficient** — compact schemas, exponential backoff, role prompt optimization: **55% less token usage**

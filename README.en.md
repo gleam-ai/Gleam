@@ -22,12 +22,13 @@ Gleam is neither a chat box nor a dumb task runner. It is a **desktop agent with
 
 ---
 
-## What's new in v0.0.27
+## What's new in v0.0.46
 
-- Electron 45.2.1 with Chromium 156 and current runtime security fixes
-- Updater IPC is registered before page load, eliminating startup races and development-mode errors
-- Development builds expose update status without contacting the release feed
-- minimatch 11.0.1 resolves the dependency vulnerability that blocked Dependabot security updates
+- Four permission tiers (L0–L3) and the `browser_use` tool for navigation, reading, interaction, and screenshots
+- A finance workspace for local bank and intercompany CSV reconciliation
+- Chinese and English CSV header aliases with ambiguous-column rejection
+- Paginated differences, source-row SHA-256 verification, and report downloads
+- Synchronized desktop/CLI versions and refreshed release gates
 
 ---
 
