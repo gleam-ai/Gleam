@@ -40,7 +40,7 @@ v0.0.45 added vertical role grouping, banking audit hash chains, and TLP-aware a
 - **Desktop Control (CUA)** — Natural language control of Chrome, WeChat, VSCode via Windows UI Automation
 - **Local-first** — conversations, memory, tasks, and audit logs stay on your machine by default
 - **24 LLM providers** — GLM, DeepSeek, Kimi, Qwen, OpenAI, Anthropic, OpenRouter, and more, with multi-model tier routing
-- **45 built-in tools** — file, shell, web, browser automation, git, desktop integration, memory, scheduling — plus MCP for unlimited extensions
+- **47 built-in tools** — file, shell, web, browser automation, git, desktop integration, memory, scheduling — plus MCP for unlimited extensions
 - **8 expert roles** — general assistant, analyst, writer, engineer, PM, researcher, finance reconciler, and ops — plus custom roles
 - **Skill system** — successful executions crystallize into reusable, versioned skills with success-rate tracking
 - **Token efficient** — compact schemas, exponential backoff, role prompt optimization: **55% less token usage**
