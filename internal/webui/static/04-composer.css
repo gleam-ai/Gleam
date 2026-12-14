@@ -466,8 +466,7 @@ html[data-theme]
   app-region: no-drag;
 }
 /* 激活指示：比 chip 的 0.12 再重一档，让「我现在在哪个模式」一眼可见。
-   注意别用 --color-accent 当填充——亮色主题下它是给 CTA（发送键）的亮绿 #d7fb58，
-   铺成小块会盖住字；这里只用它的低透明度底 + 深色字。 */
+   用低透明度品牌绿 + 正常字色，不铺实心——实心块会压过 chip 文案。 */
 .mode-toggle-pill {
   position: absolute;
   top: 2px;

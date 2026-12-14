@@ -3,12 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light" />
     <meta
       name="description"
-      content="Gleam — Local-first AI agent that plans, executes, and reflects. 16MB single binary, zero dependencies."
+      content="Gleam is a local-first AI agent. It plans a goal, runs every step behind a permission gate, scores its own result, and keeps the audit trail on your machine. One binary, MIT license, no telemetry."
     />
-    <title>Gleam — Local-first AI Agent</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Gleam — Local-first AI agent" />
+    <meta
+      property="og:description"
+      content="Work that finishes itself, on your machine. One binary, any model you trust, nothing phones home."
+    />
+    <title>Gleam — Local-first AI agent</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,23 +22,20 @@
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+SC:wght@500;600&display=swap"
-      media="print"
-      onload="this.media = 'all'"
     />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <!-- Navigation -->
-    <nav class="nav" id="nav">
-      <div class="nav-inner">
-        <a href="#" class="nav-logo">
-          <img src="favicon.svg" alt="" width="24" height="24" />
+    <nav class="nav" id="nav" aria-label="Main">
+      <div class="container nav-inner">
+        <a href="#" class="logo" aria-label="Gleam home">
+          <span class="logo-mark" aria-hidden="true"></span>
           <span>Gleam</span>
         </a>
         <div class="nav-links">
-          <a href="#features" data-i18n="nav.features">Features</a>
-          <a href="#how-it-works" data-i18n="nav.showcase">How it works</a>
-          <a href="#download" data-i18n="nav.download">Download</a>
+          <a href="#capabilities">Features</a>
+          <a href="#privacy">Privacy</a>
+          <a href="#download">Download</a>
           <a
             href="https://github.com/gleam-ai/Gleam"
             target="_blank"
@@ -41,409 +44,597 @@
           >
         </div>
         <div class="nav-actions">
-          <a href="index-zh.html" class="lang-toggle" title="切换到中文"
-            >中文</a
-          >
-          <a href="#download" class="nav-cta" data-i18n="nav.cta"
-            >Get Started</a
-          >
+          <a href="index-zh.html" class="lang" lang="zh-CN">中文</a>
+          <a href="#download" class="nav-cta">Download <span>→</span></a>
         </div>
       </div>
     </nav>
 
-    <!-- Hero -->
-    <section class="hero">
-      <div class="container">
-        <p class="hero-eyebrow reveal">
-          Local-first · 16 MB · Zero cloud dependency
-        </p>
-        <h1 class="hero-title reveal reveal-delay-1">
-          <span class="line give"
-            >Give your ideas to <span class="brand">Gleam</span>,</span
-          >
-          <span class="line keep">keep your time for what matters.</span>
-        </h1>
-        <p class="hero-subtitle reveal reveal-delay-2">
-          Gleam is a local-first AI agent that plans, executes, and reflects on
-          your work. One 16 MB binary. Zero cloud dependency. Your data stays on
-          your machine.
-        </p>
-        <div class="hero-actions reveal reveal-delay-3">
-          <a href="#download" class="btn btn-primary">Download for Windows</a>
+    <main id="main">
+      <header class="hero">
+        <div class="container">
+          <div class="hero-grid">
+            <div>
+              <p class="hero-eyebrow">
+                <span class="dot" aria-hidden="true"></span>Local-first AI agent
+              </p>
+              <h1>
+                <span class="give">An AI agent,</span>
+                <span class="keep">on your machine.</span>
+              </h1>
+              <p class="hero-lede">
+                Gleam turns a goal into steps, executes them behind a permission
+                gate, scores its own result, and keeps the audit trail on your
+                disk. One binary, the model you choose.
+              </p>
+              <div class="hero-actions">
+                <a href="#download" class="btn">Download for Windows</a>
+                <a
+                  href="https://github.com/gleam-ai/Gleam"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn-ghost"
+                  >Read the source <span aria-hidden="true">↗</span></a
+                >
+              </div>
+              <p class="hero-meta">
+                <span>MIT license</span><span>16 MB CLI</span
+                ><span>No telemetry</span>
+              </p>
+            </div>
+
+            <aside class="receipt" aria-label="Example run">
+              <div class="receipt-top">
+                <span class="rt-label"
+                  ><span class="dot" aria-hidden="true"></span>Example run ·
+                  local</span
+                >
+                <span class="rt-meta">audit 04 entries</span>
+              </div>
+              <div class="receipt-cmd">
+                <span class="prompt">$</span>gleam goal
+                <span class="arg">"reconcile Q4 invoices"</span>
+              </div>
+              <ol class="receipt-steps">
+                <li>
+                  <span class="rs-n">01</span>
+                  <div>
+                    <span class="rs-t">Plan</span>
+                    <span class="rs-d"
+                      >5 ordered steps · nothing touched yet</span
+                    >
+                  </div>
+                  <span class="rs-ok" aria-hidden="true">✓</span>
+                </li>
+                <li>
+                  <span class="rs-n">02</span>
+                  <div>
+                    <span class="rs-t">Execute</span>
+                    <span class="rs-d"
+                      >12 tool calls · 2 waiting for approval</span
+                    >
+                  </div>
+                  <span class="rs-ok" aria-hidden="true">✓</span>
+                </li>
+                <li>
+                  <span class="rs-n">03</span>
+                  <div>
+                    <span class="rs-t">Reflect</span>
+                    <span class="rs-d">Self-check · 96 / 100</span>
+                  </div>
+                  <span class="rs-ok" aria-hidden="true">✓</span>
+                </li>
+                <li>
+                  <span class="rs-n">04</span>
+                  <div>
+                    <span class="rs-t">Write</span>
+                    <span class="rs-d">report.md · audit.jsonl</span>
+                  </div>
+                  <span class="rs-ok" aria-hidden="true">✓</span>
+                </li>
+              </ol>
+              <div class="receipt-foot">
+                <span>Receipt written to your disk</span>
+                <span class="rf-score">96<small>/100</small></span>
+              </div>
+            </aside>
+          </div>
+
+          <div class="facts">
+            <div class="fact">
+              <div class="f-n">16<small>MB</small></div>
+              <div class="f-k">Single binary</div>
+            </div>
+            <div class="fact">
+              <div class="f-n">47</div>
+              <div class="f-k">Built-in tools</div>
+            </div>
+            <div class="fact">
+              <div class="f-n">24</div>
+              <div class="f-k">LLM providers</div>
+            </div>
+            <div class="fact">
+              <div class="f-n">0</div>
+              <div class="f-k">Telemetry</div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- How it works -->
+      <section id="how-it-works" class="section">
+        <div class="container">
+          <p class="eyebrow">How it works</p>
+          <h2 class="h2">A closed loop, not a chat box.</h2>
+          <p class="sub">
+            You give the goal. Gleam decomposes it, executes with a permission
+            gate on every tool call, then grades the result. If the score falls
+            below 70, it replans before handing anything back.
+          </p>
+
+          <div class="loop">
+            <div class="loop-stage">
+              <div class="loop-n">01 / PLAN</div>
+              <div class="loop-name">Plan</div>
+              <p class="loop-note">
+                The goal is broken into ordered steps before anything is
+                touched.
+              </p>
+            </div>
+            <div class="loop-stage">
+              <div class="loop-n">02 / EXECUTE</div>
+              <div class="loop-name">Execute</div>
+              <p class="loop-note">
+                Steps run with DAG concurrency. Risky calls wait for your
+                approval.
+              </p>
+            </div>
+            <div class="loop-stage">
+              <div class="loop-n">03 / REFLECT</div>
+              <div class="loop-name">Reflect</div>
+              <p class="loop-note">
+                A 0–100 self-score decides whether the output ships or the plan
+                is rebuilt.
+              </p>
+            </div>
+          </div>
+
+          <p class="loop-foot">
+            <code>SCORE_LOW = 70</code>
+            the threshold that sends a run back to planning.
+          </p>
+        </div>
+      </section>
+
+      <!-- Capabilities -->
+      <section id="capabilities" class="section">
+        <div class="container cap-grid">
+          <div class="cap-intro">
+            <p class="eyebrow">Capabilities</p>
+            <h2 class="h2">What a working day asks for.</h2>
+            <p class="sub">
+              Local by default, not as a setting. Every capability below runs
+              inside the same binary.
+            </p>
+            <p class="cap-note">10 ROLES · 47 TOOLS · 24 PROVIDERS</p>
+          </div>
+
+          <div class="cap-list">
+            <div class="cap-item">
+              <div class="cap-n">01</div>
+              <div class="cap-body">
+                <h3>Local-first</h3>
+                <p>
+                  Conversations, memory, tasks, and audit logs are files on your
+                  disk. Nothing is uploaded in the background; network calls
+                  come from the tools you run and the provider you configure.
+                </p>
+                <div class="cap-tags">
+                  <span class="tag">files on disk</span>
+                  <span class="tag">no cloud storage</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cap-item">
+              <div class="cap-n">02</div>
+              <div class="cap-body">
+                <h3>24 providers, tiered</h3>
+                <p>
+                  A strong model plans; a fast one summarizes. GLM, DeepSeek,
+                  Kimi, Qwen, OpenAI, Anthropic, OpenRouter and 17 more. An
+                  offline Mock model keeps tests deterministic.
+                </p>
+                <div class="cap-tags">
+                  <span class="tag">bring your own key</span>
+                  <span class="tag">tier routing</span>
+                  <span class="tag">mock mode</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cap-item">
+              <div class="cap-n">03</div>
+              <div class="cap-body">
+                <h3>47 built-in tools</h3>
+                <p>
+                  Files, shell, web, git, CSV reconciliation, clipboard,
+                  screenshots, memory, scheduling. MCP servers cover the rest.
+                </p>
+                <div class="cap-tags">
+                  <span class="tag">permission gate</span>
+                  <span class="tag">MCP</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cap-item">
+              <div class="cap-n">04</div>
+              <div class="cap-body">
+                <h3>10 built-in roles</h3>
+                <p>
+                  Analyst, writer, engineer, PM, researcher, finance reconciler,
+                  legal reviewer, group auditor, ops, and a general assistant.
+                  Each carries its own prompt, tools, and model tier.
+                </p>
+                <div class="cap-tags">
+                  <span class="tag">scoped tools</span>
+                  <span class="tag">role prompts</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cap-item">
+              <div class="cap-n">05</div>
+              <div class="cap-body">
+                <h3>Skills that harden</h3>
+                <p>
+                  A run that scores well can be saved as a versioned skill.
+                  Success rate is tracked, and failed reuse triggers an
+                  automatic revision.
+                </p>
+                <div class="cap-tags">
+                  <span class="tag">versioned</span>
+                  <span class="tag">auto-revise</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Difference -->
+      <section id="difference" class="section">
+        <div class="container cmp-grid">
+          <div class="cmp-intro">
+            <p class="eyebrow">Difference</p>
+            <h2 class="h2">Built for the desk, not the demo.</h2>
+            <p class="sub">
+              The usual agent lives in someone else's cloud and bills by the
+              seat. Gleam is a program on your machine with a goal, a gate, and
+              a receipt.
+            </p>
+          </div>
+
+          <div class="cmp">
+            <div class="cmp-head" aria-hidden="true">
+              <span>Dimension</span>
+              <span>Cloud agent</span>
+              <span>Gleam</span>
+            </div>
+            <div class="cmp-row">
+              <span class="cmp-dim">Where it runs</span>
+              <span class="cmp-a">Vendor cloud</span>
+              <span class="cmp-b">Your machine</span>
+            </div>
+            <div class="cmp-row">
+              <span class="cmp-dim">Your data</span>
+              <span class="cmp-a">History in their database</span>
+              <span class="cmp-b">Local files · SQLite · JSONL</span>
+            </div>
+            <div class="cmp-row">
+              <span class="cmp-dim">How you steer it</span>
+              <span class="cmp-a">Chat, turn by turn</span>
+              <span class="cmp-b">A goal, with approvals on risky calls</span>
+            </div>
+            <div class="cmp-row">
+              <span class="cmp-dim">Models</span>
+              <span class="cmp-a">Bundled and locked</span>
+              <span class="cmp-b">Any provider key, routed by tier</span>
+            </div>
+            <div class="cmp-row">
+              <span class="cmp-dim">Cost</span>
+              <span class="cmp-a">Subscription plus usage</span>
+              <span class="cmp-b">One binary, MIT license</span>
+            </div>
+            <div class="cmp-row">
+              <span class="cmp-dim">Telemetry</span>
+              <span class="cmp-a">Varies by vendor</span>
+              <span class="cmp-b">None. No analytics, no crash reports.</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Privacy -->
+      <section id="privacy" class="privacy">
+        <div class="container">
+          <p class="eyebrow">Privacy &amp; security</p>
+          <h2 class="h2">Local means verifiable.</h2>
+          <p class="sub">
+            Four properties you can check in the repository, not four promises
+            on a page.
+          </p>
+
+          <div class="priv-grid">
+            <div class="priv-item">
+              <div class="priv-n">01</div>
+              <h3>Your data stays on disk</h3>
+              <p>
+                Conversations, memory, tasks, settings, and audit logs are local
+                files. Read them, back them up, or delete them.
+              </p>
+              <div class="priv-ev">data/ stays on your machine</div>
+            </div>
+            <div class="priv-item">
+              <div class="priv-n">02</div>
+              <h3>Every risky call is gated</h3>
+              <p>
+                Shell, delete, and network actions wait for approval. The scope
+                of each approval is recorded with the run.
+              </p>
+              <div class="priv-ev">permission gate · approval scope</div>
+            </div>
+            <div class="priv-item">
+              <div class="priv-n">03</div>
+              <h3>Results leave a trail</h3>
+              <p>
+                Tool calls are written to an append-only JSONL audit log with a
+                hash chain, so a past run can be re-verified.
+              </p>
+              <div class="priv-ev">audit.jsonl · hash chain</div>
+            </div>
+            <div class="priv-item">
+              <div class="priv-n">04</div>
+              <h3>Nothing reports on you</h3>
+              <p>
+                No analytics, no telemetry, no crash reporting. The outbound
+                surface is legible: your model calls, and the desktop release
+                check.
+              </p>
+              <div class="priv-ev">0 analytics · 0 crash reports</div>
+            </div>
+          </div>
+
+          <div class="priv-foot">
+            <a
+              href="https://github.com/gleam-ai/Gleam/blob/master/SECURITY.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="priv-link"
+              >Read the security policy <span aria-hidden="true">↗</span></a
+            >
+            <span class="priv-mail">security · markgus0@proton.me</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Download -->
+      <section id="download" class="section section--flush">
+        <div class="container">
+          <p class="eyebrow">Download</p>
+          <h2 class="h2">One binary. No sign-up.</h2>
+          <p class="sub">
+            <span id="dl-version">v0.0.47</span> · released
+            <time id="dl-date" datetime="2026-12-08">2026-12-08</time> · MIT
+            License
+          </p>
+
+          <div class="dl-grid">
+            <div class="dl-card dl-card--main">
+              <div class="dl-top">
+                <span class="dl-label">Desktop · Windows</span>
+                <span class="pill">Recommended</span>
+              </div>
+              <h3>Gleam for Windows</h3>
+              <p>Tray icon, auto-update, bundled runtimes.</p>
+              <div class="dl-size">~150 MB<small>NSIS installer</small></div>
+              <div class="dl-actions">
+                <a
+                  href="https://github.com/gleam-ai/Gleam/releases/latest/download/Gleam-Setup.exe"
+                  class="btn"
+                  >Download installer</a
+                >
+              </div>
+            </div>
+
+            <div class="dl-card">
+              <div class="dl-top">
+                <span class="dl-label">CLI</span>
+              </div>
+              <h3>Gleam CLI</h3>
+              <p>A single executable for scripts and servers.</p>
+              <div class="dl-size">16 MB<small>single file</small></div>
+              <div class="dl-actions">
+                <a
+                  href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-windows-amd64.exe"
+                  class="btn-ghost"
+                  >Download CLI <span aria-hidden="true">→</span></a
+                >
+              </div>
+            </div>
+          </div>
+
+          <div class="platforms">
+            <a
+              class="plat"
+              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-darwin-arm64"
+            >
+              <span class="plat-name">macOS <span>ARM</span></span>
+              <span class="plat-desc">Apple Silicon</span>
+              <span class="plat-size">~15 MB</span>
+            </a>
+            <a
+              class="plat"
+              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-darwin-amd64"
+            >
+              <span class="plat-name">macOS <span>INTEL</span></span>
+              <span class="plat-desc">x86_64</span>
+              <span class="plat-size">~16 MB</span>
+            </a>
+            <a
+              class="plat"
+              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-linux-amd64"
+            >
+              <span class="plat-name">Linux <span>AMD64</span></span>
+              <span class="plat-desc">x86_64 binary</span>
+              <span class="plat-size">~16 MB</span>
+            </a>
+          </div>
+
+          <p class="dl-note">
+            The 16 MB figure is the CLI binary. The desktop installer is ~150 MB
+            because it bundles the Electron shell and update runtime. Every
+            release is built from this repository by the scripts in
+            <code>scripts/</code>.
+          </p>
+
+          <div class="build">
+            <span>Or build from source</span>
+            <code
+              >git clone https://github.com/gleam-ai/Gleam.git &amp;&amp; cd
+              Gleam &amp;&amp; go build -o gleam ./cmd/gleam</code
+            >
+          </div>
+        </div>
+      </section>
+
+      <!-- Source & contact -->
+      <section id="source" class="section source">
+        <div class="container src-grid">
+          <div class="src-intro">
+            <p class="eyebrow">Source &amp; contact</p>
+            <h2 class="h2">Open source. Open process.</h2>
+            <p>
+              The engine, tools, web UI, desktop shell, and this page live in
+              one repository. The design rules are public too.
+            </p>
+            <a class="src-mail" href="mailto:markgus0@proton.me">
+              <span>Security contact</span>
+              markgus0@proton.me
+            </a>
+
+            <div class="contact-strip">
+              <div class="qr">
+                <img
+                  src="images/wechat-qr.png"
+                  alt="WeChat QR code"
+                  width="68"
+                  height="68"
+                  loading="lazy"
+                />
+                <div class="qr-cap"><b>WeChat</b>Scan to reach the author</div>
+              </div>
+              <div class="qr">
+                <img
+                  src="images/mp-qr.jpg"
+                  alt="WeChat official account QR code"
+                  width="68"
+                  height="68"
+                  loading="lazy"
+                />
+                <div class="qr-cap"><b>Official account</b>宁的AI小站</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="src-links">
+            <a
+              class="src-link"
+              href="https://github.com/gleam-ai/Gleam"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span><strong>Repository</strong><em>gleam-ai/Gleam</em></span>
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="src-link"
+              href="https://github.com/gleam-ai/Gleam/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span><strong>Releases</strong><em>Binaries and notes</em></span>
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="src-link"
+              href="https://github.com/gleam-ai/Gleam/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span><strong>Issues</strong><em>Bugs and requests</em></span>
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="src-link"
+              href="https://github.com/gleam-ai/Gleam/blob/master/SECURITY.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span
+                ><strong>Security policy</strong
+                ><em>Private disclosure</em></span
+              >
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="src-link"
+              href="https://github.com/gleam-ai/Gleam/blob/master/docs/GLEAM-DESIGN.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span
+                ><strong>Design system</strong
+                ><em>docs/GLEAM-DESIGN.md</em></span
+              >
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="src-link"
+              href="https://github.com/gleam-ai/Gleam/blob/master/LICENSE"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span><strong>License</strong><em>MIT</em></span>
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <span class="logo-mark" aria-hidden="true"></span>
+          <span>Gleam</span>
+        </div>
+        <p class="footer-note">Built with Go, running locally. © 2026 Gleam.</p>
+        <div class="footer-links">
+          <a href="index-zh.html" lang="zh-CN">中文</a>
           <a
             href="https://github.com/gleam-ai/Gleam"
             target="_blank"
             rel="noopener noreferrer"
-            class="btn-ghost"
-            >Star on GitHub</a
+            >GitHub</a
           >
-        </div>
-        <p class="hero-meta reveal reveal-delay-3">Open Source · MIT License</p>
-
-        <!-- 推进轨：命令 → 步骤 → 完成卡片 -->
-        <div class="flow reveal reveal-delay-4">
-          <div class="flow-cmd">
-            <span class="prompt">$</span>gleam goal
-            <span class="arg">"organize my markdown files"</span>
-          </div>
-          <ul class="steps">
-            <li>
-              <span class="ok">✓</span><span class="num">01</span>Scanned 23
-              files
-            </li>
-            <li>
-              <span class="ok">✓</span><span class="num">02</span>Grouped by
-              topic (5 categories)
-            </li>
-            <li>
-              <span class="ok">✓</span><span class="num">03</span>Moved 18
-              files, updated 3 links
-            </li>
-            <li>
-              <span class="ok">✓</span><span class="num">04</span>Summary
-              written to INDEX.md
-            </li>
-          </ul>
-          <div class="finish">
-            <div class="finish-head">
-              <span class="label">Done</span>
-              <span class="score">Self-check <b>94 / 100</b></span>
-            </div>
-            <p>It finished the whole job while you weren't watching.</p>
-          </div>
-        </div>
-
-        <!-- 事实条 -->
-        <div class="facts reveal">
-          <div class="fact">
-            <div class="n">
-              <span class="fact-num" data-target="16">0</span><small> MB</small>
-            </div>
-            <div class="k">Binary size</div>
-          </div>
-          <div class="fact">
-            <div class="n">
-              <span class="fact-num" data-target="47">0</span>
-            </div>
-            <div class="k">Built-in tools</div>
-          </div>
-          <div class="fact">
-            <div class="n">
-              <span class="fact-num" data-target="55">0</span><small>%</small>
-            </div>
-            <div class="k">Token savings</div>
-          </div>
-          <div class="fact">
-            <div class="n"><span class="fact-num" data-target="0">0</span></div>
-            <div class="k">External deps</div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- D · Capabilities：闭环主叙事 + 错落栏 -->
-    <section id="features" class="features">
-      <div class="container">
-        <div class="section-header reveal">
-          <p class="section-eyebrow">Capabilities</p>
-          <h2>
-            <span class="line give">Hand it a goal,</span>
-            <span class="line keep">get back a result.</span>
-          </h2>
-        </div>
-
-        <!-- 主叙事：核心闭环单独成带，不与其余五个能力平级 -->
-        <div class="loop-band reveal">
-          <div class="loop-stage">
-            <div class="loop-num">01</div>
-            <div class="loop-name">Plan</div>
-            <p class="loop-note">
-              Decompose the goal into ordered steps before touching anything.
-            </p>
-          </div>
-          <div class="loop-stage">
-            <div class="loop-num">02</div>
-            <div class="loop-name">Execute</div>
-            <p class="loop-note">
-              Run steps with DAG concurrency — every tool call passes the safety
-              gate.
-            </p>
-          </div>
-          <div class="loop-stage">
-            <div class="loop-num">03</div>
-            <div class="loop-name">Reflect</div>
-            <p class="loop-note">
-              Self-score 0–100. Low scores trigger automatic replanning.
-            </p>
-          </div>
-          <p class="loop-read">
-            Every task runs the closed loop — you never chase the follow-up.
-          </p>
-        </div>
-
-        <!-- 签名四：错落栏 1.4 : 1 : 1.1。无图标，mono 编号 + 标签 pill -->
-        <div class="ev-grid">
-          <div class="ev-card reveal">
-            <div class="ev-head">
-              <span class="ev-num">01</span><span class="ev-pill">LOCAL</span>
-            </div>
-            <h3>Local-first</h3>
-            <p>
-              Conversations, memory, tasks, and audit logs stay on your machine.
-              Only real LLM calls leave — and you pick the provider.
-            </p>
-          </div>
-          <div class="ev-card reveal" data-delay="100">
-            <div class="ev-head">
-              <span class="ev-num">02</span><span class="ev-pill">MODELS</span>
-            </div>
-            <h3>24 LLM providers</h3>
-            <p>
-              GLM, DeepSeek, Kimi, Qwen, OpenAI, Anthropic, OpenRouter and more.
-              Tier routing: a strong model plans, a fast one summarizes; a Mock
-              model runs offline.
-            </p>
-          </div>
-          <div class="ev-card reveal" data-delay="200">
-            <div class="ev-head">
-              <span class="ev-num">03</span><span class="ev-pill">TOOLS</span>
-            </div>
-            <h3>47 built-in tools</h3>
-            <p>
-              File, shell, web, git, CSV reconciliation, clipboard, screenshots,
-              memory, scheduling — plus MCP for extensions.
-            </p>
-          </div>
-          <div class="ev-card reveal" data-delay="100">
-            <div class="ev-head">
-              <span class="ev-num">04</span><span class="ev-pill">ROLES</span>
-            </div>
-            <h3>8 expert roles</h3>
-            <p>
-              General assistant, analyst, writer, engineer, PM, researcher,
-              finance reconciler, ops — or your own. Each role carries its own
-              system prompt, tool set, and model tier.
-            </p>
-          </div>
-          <div class="ev-card reveal" data-delay="200">
-            <div class="ev-head">
-              <span class="ev-num">05</span><span class="ev-pill">SKILLS</span>
-            </div>
-            <h3>Skill crystallization</h3>
-            <p>
-              Successful runs become versioned, reusable skills with
-              success-rate tracking.
-            </p>
-            <div class="ev-facts">
-              Code review <b>92%</b> · File organize <b>87%</b> · Git workflow
-              <b>95%</b>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Screenshots -->
-    <section id="how-it-works" class="showcase">
-      <div class="container">
-        <div class="section-header reveal">
-          <p class="section-eyebrow">Interface</p>
-          <h2>
-            <span class="line give">It steps back,</span>
-            <span class="line keep">you get on with it.</span>
-          </h2>
-        </div>
-        <div class="showcase-grid">
-          <div class="showcase-card showcase-card--large reveal">
-            <img
-              src="images/gleam-desktop-01.png"
-              alt="Main interface"
-              loading="lazy"
-            />
-            <div class="showcase-label" data-i18n="showcase.s1">
-              One line to start
-            </div>
-          </div>
-          <div class="showcase-card reveal" data-delay="100">
-            <img
-              src="images/settings-llm.png"
-              alt="Model configuration"
-              loading="lazy"
-            />
-            <div class="showcase-label" data-i18n="showcase.s2">
-              Multi-provider model config
-            </div>
-          </div>
-          <div class="showcase-card reveal" data-delay="200">
-            <img
-              src="images/settings-engine.png"
-              alt="Engine settings"
-              loading="lazy"
-            />
-            <div class="showcase-label" data-i18n="showcase.s3">
-              Fine-grained engine controls
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Download -->
-    <section id="download" class="download">
-      <div class="container">
-        <div class="section-header reveal">
-          <p class="section-eyebrow">Get started</p>
-          <h2>
-            <span class="line give">One binary.</span>
-            <span class="line keep">Zero setup.</span>
-          </h2>
-          <p class="section-sub">
-            <span id="dl-version">v0.0.46</span> · Released
-            <time id="dl-date" datetime="2026-12-08">2026-12-08</time> · MIT
-            License
-          </p>
-        </div>
-
-        <!-- F：Windows 主推卡片占大份，其余三个紧凑列表 -->
-        <div class="download-layout">
           <a
-            href="https://github.com/gleam-ai/Gleam/releases/latest/download/Gleam-Setup.exe"
-            class="download-main reveal"
+            href="https://github.com/gleam-ai/Gleam/blob/master/LICENSE"
+            target="_blank"
+            rel="noopener noreferrer"
+            >MIT</a
           >
-            <div class="dm-platform">
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path
-                  d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"
-                />
-              </svg>
-              Windows <span class="dm-badge">RECOMMENDED</span>
-            </div>
-            <p class="dm-desc">
-              One-click installer · tray icon · auto-update · bundled runtimes
-            </p>
-            <div class="dm-meta">~150 MB · NSIS</div>
-          </a>
-
-          <div class="download-list">
-            <a
-              class="dl-row reveal"
-              data-delay="100"
-              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-windows-amd64.exe"
-            >
-              <span class="dl-name">Windows CLI</span>
-              <span class="dl-desc">Single-file binary</span>
-              <span class="dl-size">~16 MB</span>
-            </a>
-            <a
-              class="dl-row reveal"
-              data-delay="150"
-              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-darwin-arm64"
-            >
-              <span class="dl-name">macOS</span>
-              <span class="dl-desc">Apple Silicon</span>
-              <span class="dl-size">~15 MB</span>
-            </a>
-            <a
-              class="dl-row reveal"
-              data-delay="200"
-              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-darwin-amd64"
-            >
-              <span class="dl-name">macOS</span>
-              <span class="dl-desc">Intel</span>
-              <span class="dl-size">~16 MB</span>
-            </a>
-            <a
-              class="dl-row reveal"
-              data-delay="250"
-              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-linux-amd64"
-            >
-              <span class="dl-name">Linux</span>
-              <span class="dl-desc">x86_64 binary</span>
-              <span class="dl-size">~16 MB</span>
-            </a>
-          </div>
-        </div>
-
-        <p class="download-alt" data-i18n="download.alt">
-          Or build from source:
-          <code
-            >git clone https://github.com/gleam-ai/Gleam.git &amp;&amp; cd Gleam
-            &amp;&amp; go build -o gleam ./cmd/gleam</code
-          >
-        </p>
-      </div>
-    </section>
-
-    <!-- Footer -->
-    <footer class="footer">
-      <div class="container">
-        <div class="footer-content">
-          <div class="footer-brand">
-            <img src="favicon.svg" alt="" width="24" height="24" />
-            <span>Gleam</span>
-          </div>
-          <div class="footer-links">
-            <a
-              href="https://github.com/gleam-ai/Gleam"
-              target="_blank"
-              rel="noopener noreferrer"
-              >GitHub</a
-            >
-            <a
-              href="https://github.com/gleam-ai/Gleam/releases"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-i18n="footer.releases"
-              >Releases</a
-            >
-            <a
-              href="https://github.com/gleam-ai/Gleam/blob/master/LICENSE"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-i18n="footer.license"
-              >MIT License</a
-            >
-            <a
-              href="https://github.com/gleam-ai/Gleam/issues"
-              target="_blank"
-              rel="noopener noreferrer"
-              data-i18n="footer.issues"
-              >Issues</a
-            >
-          </div>
-        </div>
-        <div class="footer-qr">
-          <div class="qr-item">
-            <img src="images/wechat-qr.png" alt="WeChat" loading="lazy" />
-            <div data-i18n="footer.wechat">WeChat</div>
-          </div>
-          <div class="qr-item">
-            <img
-              src="images/mp-qr.jpg"
-              alt="WeChat Official Account"
-              loading="lazy"
-            />
-            <div data-i18n="footer.mp">Official Account · 宁的AI小站</div>
-          </div>
-          <div class="qr-item">
-            <img
-              src="images/appreciate-qr.png"
-              alt="Appreciate"
-              loading="lazy"
-            />
-            <div data-i18n="footer.appreciate">Appreciate</div>
-          </div>
-        </div>
-        <div class="footer-bottom">
-          <p data-i18n="footer.bottom">
-            Built with Go, running locally. &copy; 2026 Gleam
-          </p>
         </div>
       </div>
     </footer>

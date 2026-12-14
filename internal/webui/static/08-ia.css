@@ -35,22 +35,15 @@ html[data-rail="folded"] .rail {
 
 /* ---------- B1：四态状态色 ----------
    运行中走青色 --state-run：此前三处 active 都挪用 --color-accent，
-   而 accent 是用户自选的装饰色——选 bee 皮肤时"运行中"变土黄、选
-   parchment 变陶土，状态语义被装饰色劫持。accent 回归 CTA / 激活 /
-   focus ring 的本职。
-   色相选青不选蓝：accent 集合含蓝（#4c8dff / #2563eb）与紫
-   （#8b7cf6 / #6a55e0），蓝色必撞。
-   青色的依据是全量 hue 实测（grep 全部 --color-accent 字面量，26 个取值）：
-     hue 170-200 区间：无任何 accent。带青色的 mint 实际取值为
-     #5fd3a6(156.7) / #62c9a8(160.8) / #13806a(167.9) / #4fa98f(162.7)，
-     距青 192.9 有 25°+；参考系里没有 Tailwind teal-500/600。
+   状态语义被装饰色劫持。accent 回归 CTA / 激活 / focus ring 的本职。
+   品牌绿固定后不再需要运行时守卫：浅色 #0e6b4f 的 hue 161.9、
+   深色 #4cc38a 的 hue 151.3，距青 192.9 分别 31° / 42°，
+   远在可分辨范围之外（≤15° 才算撞色）。
+   色相选青不选蓝：蓝色与品牌色同属冷色区，且蓝是常见的链接/信息色。
    但色相只是第二维度，第一维度是动效：会呼吸的小点 = 运行中，
    完成/等待/失败全部静止（01-base 的 timeline-item--active::before 也脉冲，
    但它在主区时间线、用 accent，与现场栏状态点不同场景不同色，靠"动不动"统一语义）。
-   prefers-reduced-motion 用户失去动效维度后只剩色相，所以：
-   app.js 的 guardStateRunHue() 运行时读当前 accent 的 hue，
-   与青色相差 <15° 才回退中性灰蓝（#475569 / #94a3b8）——
-   现存皮肤永远不会触发，它是给将来新增青色 accent 的保险。 */
+   prefers-reduced-motion 用户失去动效维度后只剩色相，青色仍在空带内。 */
 :root {
   --state-run: #0e7490;
   --state-run-rgb: 14 116 144;

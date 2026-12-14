@@ -1,69 +1,13 @@
 /* 第 6 层 · v8 品牌 / v9 站点 / 工作区·对话框·热力图·本机导入 / A1 面板坞。 */
 /* ===================================================================
- * v8：品牌——官方折角标记 + 微光黄绿（#D7FB58）作为默认主题「微光」。
- * 黄绿在白底上只有 1.18:1，所以浅色模式把它只用在「填充」上（发送 / 主按钮），
- * 文字、链接、焦点环、选中态用同色相加深的橄榄绿 #556812（白底 6.22:1）。
- * 深色模式底色贴近 #0B0B0A，黄绿直接做文字与线条（16.7:1）。
- * 填充色单独走 --accent-fill / --on-accent-fill：其它主题默认等于原强调色，行为不变。
+ * v8：品牌——官方折角标记；强调色统一由第 12 层给出（品牌绿）。
+ * 填充色单独走 --accent-fill / --on-accent-fill，供发送键与主按钮使用。
  * =================================================================== */
 html[data-theme] {
   --accent-fill: var(--color-accent);
   --accent-fill-strong: var(--accent-strong);
   --on-accent-fill: var(--color-on-accent);
   --focus-ring: rgba(var(--accent-rgb) / 0.45);
-}
-html[data-accent="gleam"] {
-  --color-accent: #d7fb58;
-  --accent-rgb: 215 251 88;
-  --accent-strong: #c9f03c;
-  --color-on-accent: #0b0b0a;
-}
-html[data-theme="light"][data-accent="gleam"] {
-  --frame: #f5f5f2;
-  --panel: #ffffff;
-  --line: #e6e6e1;
-  --surface: #ffffff;
-  --surface-line: #e7e7e2;
-  --heat-0: #edede8;
-  --nav-sel: #e6e7e0;
-  --hover: rgba(30 32 10 / 0.045);
-  --color-bg: #f5f5f2;
-  --color-fg: #1a1a17;
-  --color-fg-muted: #5e5f57;
-  --color-fg-faint: #7a7b72;
-  --color-accent: #556812;
-  --accent-rgb: 85 104 18;
-  --accent-strong: #46560f;
-  --color-on-accent: #ffffff;
-  --accent-fill: #d7fb58;
-  --accent-fill-strong: #c9f03c;
-  --on-accent-fill: #0b0b0a;
-  --focus-ring: #556812;
-  --pop-shadow:
-    0 10px 28px -8px rgba(0 0 0 / 0.14), 0 2px 6px rgba(0 0 0 / 0.04);
-}
-html[data-theme="dark"][data-accent="gleam"] {
-  --frame: #161615;
-  --panel: #0b0b0a;
-  --line: #2a2a27;
-  --surface: #121211;
-  --surface-line: #2a2a27;
-  --heat-0: #1f1f1d;
-  --nav-sel: rgba(255 255 255 / 0.09);
-  --hover: rgba(255 255 255 / 0.05);
-  --color-bg: #161615;
-  --color-card: #121211;
-  --color-fg: #ecede8;
-  --color-fg-muted: #a3a49c;
-  --color-fg-faint: #7c7d76;
-  --color-accent: #d7fb58;
-  --accent-rgb: 215 251 88;
-  --accent-strong: #c9f03c;
-  --color-on-accent: #0b0b0a;
-  --accent-fill: #d7fb58;
-  --accent-fill-strong: #c9f03c;
-  --on-accent-fill: #0b0b0a;
-  --focus-ring: rgba(215 251 88 / 0.6);
 }
 
 /* 大面积填充：发送键、主按钮、品牌方块——用 fill 色 + 深色字 */
@@ -82,7 +26,7 @@ html[data-theme] .composer .send-btn:hover:not(:disabled) {
 html[data-theme] .send-btn svg {
   color: var(--on-accent-fill);
 }
-/* 焦点环：浅色微光用实心橄榄绿，满足 3:1 */
+/* 焦点环：品牌绿，浅色下实心一圈，满足 3:1 */
 html[data-theme] :focus-visible {
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
@@ -90,18 +34,17 @@ html[data-theme] .btn:focus-visible {
   border-color: var(--focus-ring);
   box-shadow: 0 0 0 2px rgba(var(--accent-rgb) / 0.22);
 }
-html[data-theme="light"][data-accent="gleam"] .btn:focus-visible {
+html[data-theme="light"] .btn:focus-visible {
   box-shadow: 0 0 0 2px var(--focus-ring);
 }
-html[data-theme="light"][data-accent="gleam"] .input:focus,
-html[data-theme="light"][data-accent="gleam"] .textarea:focus,
-html[data-theme="light"][data-accent="gleam"] .input:focus-visible,
-html[data-theme="light"][data-accent="gleam"] .textarea:focus-visible {
+html[data-theme="light"] .input:focus,
+html[data-theme="light"] .textarea:focus,
+html[data-theme="light"] .input:focus-visible,
+html[data-theme="light"] .textarea:focus-visible {
   border-color: var(--color-accent);
 }
 
-/* 软件内的品牌标记：线条图形，stroke 用 currentColor，颜色跟随主题强调色
- * （微光浅色 = 橄榄绿 #556812，深色 = 黄绿 #D7FB58）。官方折角 logo 只用于应用图标 / favicon / 官网。 */
+/* 软件内的品牌标记：线条图形，stroke 用 currentColor，颜色跟随品牌绿。 */
 .brand-mark {
   display: block;
   flex: none;
@@ -113,9 +56,6 @@ html[data-theme="light"][data-accent="gleam"] .textarea:focus-visible {
 }
 .onboarding-icon {
   color: var(--color-accent);
-}
-.accent-swatch[data-accent="gleam"] span {
-  box-shadow: inset 0 0 0 1px rgba(11 11 10 / 0.18);
 }
 
 /* ===================================================================

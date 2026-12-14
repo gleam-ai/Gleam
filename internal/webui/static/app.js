@@ -7927,14 +7927,13 @@ async function loadRoles() {
 }
 
 /* ============================================================
- * 皮肤主题：深浅（跟随系统）+ 强调色，本地持久化
+ * 主题：跟随系统 / 浅色 / 深色，本地持久化。品牌绿 accent 固定。
  * ============================================================ */
 const UIPrefs = (() => {
   const KEY = 'gleam-ui';
   let p = Object.assign(
     {
       themeMode: 'light',
-      accent: 'gleam',
       lang: 'zh',
       font: 'sans',
       text: 's',
@@ -7973,53 +7972,11 @@ function effectiveDark() {
   const mode = UIPrefs.get().themeMode;
   return mode === 'dark' || (mode === 'system' && darkMedia.matches);
 }
-// 状态色防撞：运行中青点是状态语义，不能和用户选的装饰 accent 同色。
-// 现存 26 个 accent 取值的 hue 全部落在 170-200 之外（最近的浅色 mint
-// 167.9，相距 25°，依据表见 08-ia.css 注释），所以这个守卫当前不会触发——
-// 它是给将来新增青色 accent 的保险：相差 <15° 才回退中性灰蓝。
-// 参考 hue 取常量 195（青），不读计算后的 --state-run：
-// 读计算值会在"已回退过"的状态里自锁，清不回去。
-const STATE_RUN_HUE = 195;
-function hexHue(hex) {
-  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec((hex || '').trim());
-  if (!m) return null;
-  let h = m[1];
-  if (h.length === 3) h = [...h].map((c) => c + c).join('');
-  const n = parseInt(h, 16);
-  const r = (n >> 16) & 255;
-  const g = (n >> 8) & 255;
-  const b = n & 255;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const d = max - min;
-  if (!d) return null;
-  let hue;
-  if (max === r) hue = ((g - b) / d) % 6;
-  else if (max === g) hue = (b - r) / d + 2;
-  else hue = (r - g) / d + 4;
-  return (hue * 60 + 360) % 360;
-}
-function guardStateRunHue() {
-  const root = document.documentElement;
-  const ha = hexHue(getComputedStyle(root).getPropertyValue('--color-accent'));
-  if (ha == null) {
-    root.style.removeProperty('--state-run');
-    return;
-  }
-  const gap = Math.abs(((ha - STATE_RUN_HUE + 540) % 360) - 180);
-  if (gap < 15)
-    root.style.setProperty(
-      '--state-run',
-      root.dataset.theme === 'dark' ? '#94a3b8' : '#475569',
-    );
-  else root.style.removeProperty('--state-run');
-}
 function applyTheme() {
-  const { themeMode, accent } = UIPrefs.get();
+  const { themeMode } = UIPrefs.get();
   const dark = effectiveDark();
   document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-  document.documentElement.setAttribute('data-accent', accent || 'gleam');
-  guardStateRunHue();
+  document.documentElement.setAttribute('data-accent', 'gleam');
   const mc = document.querySelector('meta[name="theme-color"]');
   if (mc) {
     // 取当前主题的窗框色：每个主题各自定义 --frame，这里不再写死两种
@@ -8034,11 +7991,6 @@ function applyTheme() {
     .querySelectorAll('.theme-mode-btn')
     .forEach((b) =>
       b.setAttribute('aria-pressed', String(b.dataset.mode === themeMode)),
-    );
-  document
-    .querySelectorAll('.accent-swatch')
-    .forEach((b) =>
-      b.setAttribute('aria-pressed', String(b.dataset.accent === accent)),
     );
   // 纯前端外观偏好：字体 / 字号 / 缩放 / 内容宽度 / 语言，全部落到 <html> 属性上由 CSS 接管
   const prefs = UIPrefs.get();
@@ -8060,10 +8012,6 @@ function applyTheme() {
   applyLang(prefs.lang || 'zh');
 }
 
-// 首帧守卫：index.html 的内联引导在 <head> 里就设好了 data-theme/data-accent，
-// app.js 跑在 body 末尾，此时直接补一次，不等第一次 applyTheme。
-guardStateRunHue();
-
 /* ---------- 界面语言 ---------- */
 // 词表与翻译器在 i18n.js（在 app.js 之前加载）。这里只负责把当前语言应用上去。
 
@@ -8076,11 +8024,6 @@ document.querySelectorAll('.theme-mode-btn').forEach((b) => {
   b.addEventListener('click', () => {
     UIPrefs.set({ themeMode: b.dataset.mode });
     toast('外观已更新', 'success', 1600);
-  });
-});
-document.querySelectorAll('.accent-swatch').forEach((b) => {
-  b.addEventListener('click', () => {
-    UIPrefs.set({ accent: b.dataset.accent });
   });
 });
 // 设置页里的外观分段（语言 / 字体 / 字号 / 缩放 / 宽度）与头像菜单共用同一份偏好

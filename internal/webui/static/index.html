@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light" />
-    <meta name="theme-color" content="#FBF9F4" />
+    <meta name="theme-color" content="#F7F8F5" />
     <title>Gleam · 微光</title>
     <link rel="stylesheet" href="/assets/01-base.css" />
     <link rel="stylesheet" href="/assets/02-shell.css" />
@@ -20,15 +20,14 @@
     <link rel="stylesheet" href="/assets/10-shell.css" />
     <!-- 垂类工作台增强层：只加样式，不改前面任何一层的变量或选择器 -->
     <link rel="stylesheet" href="/assets/11-vertical.css" />
-    <!-- 第 12 层：纸白/墨黑/赤陶语义 token、壳层导航与紧凑数据表 -->
+    <!-- 第 12 层：浅色/深色语义 token、固定品牌绿 accent、壳层导航与紧凑数据表 -->
     <link rel="stylesheet" href="/assets/12-workspace.css" />
     <script>
-      // 首帧主题引导：在渲染前应用本地保存的皮肤，避免闪烁。
+      // 首帧主题引导：在渲染前应用本地保存的深浅模式，避免闪烁。
       (function () {
         try {
           var prefs = JSON.parse(localStorage.getItem('gleam-ui') || '{}');
           var mode = prefs.themeMode || 'light';
-          var accent = prefs.accent || 'gleam';
           var dark =
             mode === 'dark' ||
             (mode === 'system' &&
@@ -37,7 +36,7 @@
             'data-theme',
             dark ? 'dark' : 'light',
           );
-          document.documentElement.setAttribute('data-accent', accent);
+          document.documentElement.setAttribute('data-accent', 'gleam');
           var de = document.documentElement;
           de.setAttribute('data-font', prefs.font || 'sans');
           de.setAttribute('data-text', prefs.text || 's');
@@ -50,7 +49,7 @@
           de.setAttribute('data-view', 'goals');
           de.setAttribute('lang', prefs.lang === 'en' ? 'en' : 'zh-CN');
           var m = document.querySelector('meta[name="theme-color"]');
-          if (m) m.setAttribute('content', dark ? '#15130F' : '#FBF9F4');
+          if (m) m.setAttribute('content', dark ? '#0F1310' : '#F7F8F5');
           var cs = document.querySelector('meta[name="color-scheme"]');
           if (cs) cs.setAttribute('content', dark ? 'dark' : 'light');
           // 现场栏的收展也在这里定：等 app.js 再设会让右栏在首帧闪一次。
@@ -3792,83 +3791,6 @@
                       </button>
                     </div>
                   </div>
-                  <div class="field">
-                    <label class="field-label">强调色</label>
-                    <div class="accent-row">
-                      <button
-                        class="accent-swatch"
-                        data-accent="gleam"
-                        style="--sw: #d7fb58"
-                        title="微光"
-                      >
-                        <span></span>
-                      </button>
-                      <button
-                        class="accent-swatch"
-                        data-accent="mint"
-                        style="--sw: #5fd3a6"
-                        title="薄荷"
-                      >
-                        <span></span>
-                      </button>
-                      <button
-                        class="accent-swatch"
-                        data-accent="bee"
-                        style="--sw: #e8c547"
-                        title="蜜蜂"
-                      >
-                        <span></span>
-                      </button>
-                      <button
-                        class="accent-swatch"
-                        data-accent="parchment"
-                        style="--sw: #e5825e"
-                        title="羊皮纸"
-                      >
-                        <span></span>
-                      </button>
-                      <button
-                        class="accent-swatch"
-                        data-accent="emerald"
-                        style="--sw: #34d399"
-                        title="森林"
-                      >
-                        <span></span>
-                      </button>
-                      <button
-                        class="accent-swatch"
-                        data-accent="violet"
-                        style="--sw: #8b7cf6"
-                        title="星云紫"
-                      >
-                        <span></span>
-                      </button>
-                      <button
-                        class="accent-swatch"
-                        data-accent="blue"
-                        style="--sw: #4c8dff"
-                        title="晴空蓝"
-                      >
-                        <span></span>
-                      </button>
-                      <button
-                        class="accent-swatch"
-                        data-accent="amber"
-                        style="--sw: #f5a524"
-                        title="暖阳橙"
-                      >
-                        <span></span>
-                      </button>
-                      <button
-                        class="accent-swatch"
-                        data-accent="rose"
-                        style="--sw: #f472b6"
-                        title="樱粉"
-                      >
-                        <span></span>
-                      </button>
-                    </div>
-                  </div>
                 </div>
               </div>
             </div>
@@ -4717,83 +4639,6 @@
                 </button>
               </div>
             </div>
-            <div class="field">
-              <label class="field-label">强调色</label>
-              <div class="accent-row" id="accent-row">
-                <button
-                  class="accent-swatch"
-                  data-accent="gleam"
-                  style="--sw: #d7fb58"
-                  title="微光"
-                >
-                  <span></span>
-                </button>
-                <button
-                  class="accent-swatch"
-                  data-accent="mint"
-                  style="--sw: #5fd3a6"
-                  title="薄荷"
-                >
-                  <span></span>
-                </button>
-                <button
-                  class="accent-swatch"
-                  data-accent="bee"
-                  style="--sw: #e8c547"
-                  title="蜜蜂"
-                >
-                  <span></span>
-                </button>
-                <button
-                  class="accent-swatch"
-                  data-accent="parchment"
-                  style="--sw: #e5825e"
-                  title="羊皮纸"
-                >
-                  <span></span>
-                </button>
-                <button
-                  class="accent-swatch"
-                  data-accent="emerald"
-                  style="--sw: #34d399"
-                  title="森林"
-                >
-                  <span></span>
-                </button>
-                <button
-                  class="accent-swatch"
-                  data-accent="violet"
-                  style="--sw: #8b7cf6"
-                  title="星云紫"
-                >
-                  <span></span>
-                </button>
-                <button
-                  class="accent-swatch"
-                  data-accent="blue"
-                  style="--sw: #4c8dff"
-                  title="晴空蓝"
-                >
-                  <span></span>
-                </button>
-                <button
-                  class="accent-swatch"
-                  data-accent="amber"
-                  style="--sw: #f5a524"
-                  title="暖阳橙"
-                >
-                  <span></span>
-                </button>
-                <button
-                  class="accent-swatch"
-                  data-accent="rose"
-                  style="--sw: #f472b6"
-                  title="樱粉"
-                >
-                  <span></span>
-                </button>
-              </div>
-            </div>
           </section>
 
           <!-- 入口 -->
@@ -5294,143 +5139,6 @@
                 data-val="dark"
               >
                 <span>深色</span
-                ><svg
-                  class="menu-check"
-                  viewBox="0 0 24 24"
-                  width="14"
-                  height="14"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  stroke-linecap="round"
-                >
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-              </button>
-            </div>
-          </div>
-          <div class="menu-sub">
-            <button
-              class="menu-item"
-              role="menuitem"
-              aria-haspopup="menu"
-              aria-expanded="false"
-              data-sub="accent"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                width="16"
-                height="16"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.8"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <path d="M5 19c0-8 6-14 15-14 0 9-6 15-14 15" />
-                <path d="M5 19 13 11" /></svg
-              ><span>主题</span
-              ><svg
-                class="menu-chev"
-                viewBox="0 0 24 24"
-                width="14"
-                height="14"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              >
-                <path d="m9 6 6 6-6 6" />
-              </svg>
-            </button>
-            <div class="pop-menu menu-flyout" role="menu" aria-label="主题">
-              <button
-                class="menu-item"
-                role="menuitemradio"
-                data-pref="accent"
-                data-val="gleam"
-              >
-                <span>微光</span
-                ><svg
-                  class="menu-check"
-                  viewBox="0 0 24 24"
-                  width="14"
-                  height="14"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  stroke-linecap="round"
-                >
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-              </button>
-              <button
-                class="menu-item"
-                role="menuitemradio"
-                data-pref="accent"
-                data-val="emerald"
-              >
-                <span>森林</span
-                ><svg
-                  class="menu-check"
-                  viewBox="0 0 24 24"
-                  width="14"
-                  height="14"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  stroke-linecap="round"
-                >
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-              </button>
-              <button
-                class="menu-item"
-                role="menuitemradio"
-                data-pref="accent"
-                data-val="mint"
-              >
-                <span>薄荷</span
-                ><svg
-                  class="menu-check"
-                  viewBox="0 0 24 24"
-                  width="14"
-                  height="14"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  stroke-linecap="round"
-                >
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-              </button>
-              <button
-                class="menu-item"
-                role="menuitemradio"
-                data-pref="accent"
-                data-val="bee"
-              >
-                <span>蜜蜂</span
-                ><svg
-                  class="menu-check"
-                  viewBox="0 0 24 24"
-                  width="14"
-                  height="14"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2.2"
-                  stroke-linecap="round"
-                >
-                  <path d="M20 6 9 17l-5-5" />
-                </svg>
-              </button>
-              <button
-                class="menu-item"
-                role="menuitemradio"
-                data-pref="accent"
-                data-val="parchment"
-              >
-                <span>羊皮纸</span
                 ><svg
                   class="menu-check"
                   viewBox="0 0 24 24"
