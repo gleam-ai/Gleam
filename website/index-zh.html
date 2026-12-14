@@ -3,12 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="color-scheme" content="light" />
     <meta
       name="description"
-      content="Gleam（微光）——本地优先的桌面 AI 助手。16MB 单文件，规划-执行-反思闭环，支持多模型切换。"
+      content="Gleam 是本地优先的 AI Agent：把目标拆成步骤，在权限闸门后执行，完成后自评，审计记录留在你的机器上。一个二进制，自选模型，无遥测。"
     />
-    <title>Gleam 微光 · 本地优先的桌面 AI 助手</title>
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Gleam — 本地优先的 AI Agent" />
+    <meta
+      property="og:description"
+      content="让任务自己跑完，数据和机器都留在本地。一个二进制，自选模型，无遥测。"
+    />
+    <title>Gleam — 本地优先的 AI Agent</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -16,22 +22,19 @@
     <link
       rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Noto+Serif+SC:wght@500;600&display=swap"
-      media="print"
-      onload="this.media = 'all'"
     />
     <link rel="stylesheet" href="style.css" />
   </head>
   <body>
-    <!-- Navigation -->
-    <nav class="nav" id="nav">
-      <div class="nav-inner">
-        <a href="#" class="nav-logo">
-          <img src="favicon.svg" alt="" width="24" height="24" />
+    <nav class="nav" id="nav" aria-label="主导航">
+      <div class="container nav-inner">
+        <a href="#" class="logo" aria-label="Gleam 首页">
+          <span class="logo-mark" aria-hidden="true"></span>
           <span>Gleam</span>
         </a>
         <div class="nav-links">
-          <a href="#features">功能</a>
-          <a href="#how-it-works">界面</a>
+          <a href="#capabilities">能力</a>
+          <a href="#privacy">隐私</a>
           <a href="#download">下载</a>
           <a
             href="https://github.com/gleam-ai/Gleam"
@@ -41,361 +44,562 @@
           >
         </div>
         <div class="nav-actions">
-          <a href="index.html" class="lang-toggle" title="Switch to English"
-            >EN</a
-          >
-          <a href="#download" class="nav-cta">开始使用</a>
+          <a href="index.html" class="lang" lang="en">EN</a>
+          <a href="#download" class="nav-cta">下载 <span>→</span></a>
         </div>
       </div>
     </nav>
 
-    <!-- Hero -->
-    <section class="hero">
-      <div class="container">
-        <p class="hero-eyebrow reveal">
-          Local-first · 16 MB · Zero cloud dependency
-        </p>
-        <h1 class="hero-title reveal reveal-delay-1">
-          <span class="line give"
-            >把想法交给<span class="brand">微光</span>，</span
-          >
-          <span class="line keep">把时间留给重要的事。</span>
-        </h1>
-        <p class="hero-subtitle reveal reveal-delay-2">
-          Gleam（微光）是本地优先的 AI 助手，会规划、执行并复盘你的任务。16 MB
-          单文件，零云端依赖，数据留在本机。
-        </p>
-        <div class="hero-actions reveal reveal-delay-3">
-          <a href="#download" class="btn btn-primary">下载 Windows 版</a>
+    <main id="main">
+      <header class="hero">
+        <div class="container">
+          <div class="hero-grid">
+            <div>
+              <p class="hero-eyebrow">
+                <span class="dot" aria-hidden="true"></span>本地优先 AI Agent
+              </p>
+              <h1>
+                <span class="give">让 AI 替你干活，</span>
+                <span class="keep">在你自己的机器上。</span>
+              </h1>
+              <p class="hero-lede">
+                Gleam
+                把目标拆成有序步骤，在每个危险动作前停下来等你批准，完成后自评打分，并把审计记录写回你的磁盘。一个二进制，模型由你选。
+              </p>
+              <div class="hero-actions">
+                <a href="#download" class="btn">下载 Windows 版</a>
+                <a
+                  href="https://github.com/gleam-ai/Gleam"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  class="btn-ghost"
+                  >阅读源码 <span aria-hidden="true">↗</span></a
+                >
+              </div>
+              <p class="hero-meta">
+                <span>MIT 许可</span><span>16 MB CLI</span><span>无遥测</span>
+              </p>
+            </div>
+
+            <aside class="receipt" aria-label="示例运行">
+              <div class="receipt-top">
+                <span class="rt-label"
+                  ><span class="dot" aria-hidden="true"></span>示例运行 ·
+                  本地</span
+                >
+                <span class="rt-meta">审计 4 条</span>
+              </div>
+              <div class="receipt-cmd">
+                <span class="prompt">$</span>gleam goal
+                <span class="arg">"reconcile Q4 invoices"</span>
+              </div>
+              <ol class="receipt-steps">
+                <li>
+                  <span class="rs-n">01</span>
+                  <div>
+                    <span class="rs-t">计划</span>
+                    <span class="rs-d">5 个有序步骤 · 尚未触碰文件</span>
+                  </div>
+                  <span class="rs-ok" aria-hidden="true">✓</span>
+                </li>
+                <li>
+                  <span class="rs-n">02</span>
+                  <div>
+                    <span class="rs-t">执行</span>
+                    <span class="rs-d">12 次工具调用 · 2 次等待批准</span>
+                  </div>
+                  <span class="rs-ok" aria-hidden="true">✓</span>
+                </li>
+                <li>
+                  <span class="rs-n">03</span>
+                  <div>
+                    <span class="rs-t">反思</span>
+                    <span class="rs-d">自评 · 96 / 100</span>
+                  </div>
+                  <span class="rs-ok" aria-hidden="true">✓</span>
+                </li>
+                <li>
+                  <span class="rs-n">04</span>
+                  <div>
+                    <span class="rs-t">写入</span>
+                    <span class="rs-d">report.md · audit.jsonl</span>
+                  </div>
+                  <span class="rs-ok" aria-hidden="true">✓</span>
+                </li>
+              </ol>
+              <div class="receipt-foot">
+                <span>回执写入你的磁盘</span>
+                <span class="rf-score">96<small>/100</small></span>
+              </div>
+            </aside>
+          </div>
+
+          <div class="facts">
+            <div class="fact">
+              <div class="f-n">16<small>MB</small></div>
+              <div class="f-k">单文件</div>
+            </div>
+            <div class="fact">
+              <div class="f-n">47</div>
+              <div class="f-k">内置工具</div>
+            </div>
+            <div class="fact">
+              <div class="f-n">24</div>
+              <div class="f-k">模型供应商</div>
+            </div>
+            <div class="fact">
+              <div class="f-n">0</div>
+              <div class="f-k">遥测</div>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- 工作方式 -->
+      <section id="how-it-works" class="section">
+        <div class="container">
+          <p class="eyebrow">工作方式</p>
+          <h2 class="h2">是一个闭环，不是一个聊天框。</h2>
+          <p class="sub">
+            你只给目标。Gleam
+            负责拆解、执行，在每个工具调用前过权限闸门，最后给结果打分。低于 70
+            分，它会重新规划，而不是把半成品交给你。
+          </p>
+
+          <div class="loop">
+            <div class="loop-stage">
+              <div class="loop-n">01 / PLAN</div>
+              <div class="loop-name">规划</div>
+              <p class="loop-note">动手之前，先把目标拆成有序步骤。</p>
+            </div>
+            <div class="loop-stage">
+              <div class="loop-n">02 / EXECUTE</div>
+              <div class="loop-name">执行</div>
+              <p class="loop-note">
+                步骤按 DAG 并发执行，危险动作停下来等你批准。
+              </p>
+            </div>
+            <div class="loop-stage">
+              <div class="loop-n">03 / REFLECT</div>
+              <div class="loop-name">反思</div>
+              <p class="loop-note">0–100 自评分，决定交付还是重规划。</p>
+            </div>
+          </div>
+
+          <p class="loop-foot">
+            <code>SCORE_LOW = 70</code>
+            低于这条线，整轮回到规划。
+          </p>
+        </div>
+      </section>
+
+      <!-- 能力 -->
+      <section id="capabilities" class="section">
+        <div class="container cap-grid">
+          <div class="cap-intro">
+            <p class="eyebrow">能力</p>
+            <h2 class="h2">一个工作日<br />会用到的东西。</h2>
+            <p class="sub">
+              本地是默认值，不是一个开关。下面每一项都跑在同一个二进制里。
+            </p>
+            <p class="cap-note">10 个角色 · 47 个工具 · 24 家供应商</p>
+          </div>
+
+          <div class="cap-list">
+            <div class="cap-item">
+              <div class="cap-n">01</div>
+              <div class="cap-body">
+                <h3>本地优先</h3>
+                <p>
+                  会话、记忆、任务和审计日志都是磁盘上的文件。后台不会上传任何东西；网络请求只来自你主动运行的工具和你配置的供应商。
+                </p>
+                <div class="cap-tags">
+                  <span class="tag">文件在本地</span>
+                  <span class="tag">无云端存储</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cap-item">
+              <div class="cap-n">02</div>
+              <div class="cap-body">
+                <h3>24 家供应商，分层路由</h3>
+                <p>
+                  强模型做规划，快模型做总结。GLM、DeepSeek、Kimi、Qwen、OpenAI、Anthropic、OpenRouter
+                  等 24 家。离线 Mock 模型让测试可复现。
+                </p>
+                <div class="cap-tags">
+                  <span class="tag">自带 Key</span>
+                  <span class="tag">分层路由</span>
+                  <span class="tag">Mock 模式</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cap-item">
+              <div class="cap-n">03</div>
+              <div class="cap-body">
+                <h3>47 个内置工具</h3>
+                <p>
+                  文件、终端、网页、Git、CSV
+                  对账、剪贴板、截图、记忆、定时任务。其余用 MCP 扩展。
+                </p>
+                <div class="cap-tags">
+                  <span class="tag">权限闸门</span>
+                  <span class="tag">MCP</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cap-item">
+              <div class="cap-n">04</div>
+              <div class="cap-body">
+                <h3>10 个内置角色</h3>
+                <p>
+                  分析师、创作者、工程师、项目经理、研究员、财税对账、合同审查、集团内审、运维，以及通用助手。每个角色有自己的提示词、工具集和模型层级。
+                </p>
+                <div class="cap-tags">
+                  <span class="tag">工具收敛</span>
+                  <span class="tag">角色提示词</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="cap-item">
+              <div class="cap-n">05</div>
+              <div class="cap-body">
+                <h3>会进化的技能</h3>
+                <p>
+                  得分够高的一次运行可以存成带版本的技能，成功率会被记录；复用失败时自动修订。
+                </p>
+                <div class="cap-tags">
+                  <span class="tag">版本化</span>
+                  <span class="tag">自动修订</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 差异 -->
+      <section id="difference" class="section">
+        <div class="container cmp-grid">
+          <div class="cmp-intro">
+            <p class="eyebrow">差异</p>
+            <h2 class="h2">为桌面而生，<br />不为演示而生。</h2>
+            <p class="sub">
+              常见的 Agent 住在别人的云里，按席位计费。Gleam
+              是你机器上的一个程序：有目标、有闸门、有回执。
+            </p>
+          </div>
+
+          <div class="cmp">
+            <div class="cmp-head" aria-hidden="true">
+              <span>维度</span>
+              <span>云端 Agent</span>
+              <span>Gleam</span>
+            </div>
+            <div class="cmp-row">
+              <span class="cmp-dim">运行位置</span>
+              <span class="cmp-a">厂商云端</span>
+              <span class="cmp-b">你的机器</span>
+            </div>
+            <div class="cmp-row">
+              <span class="cmp-dim">数据归属</span>
+              <span class="cmp-a">历史存在对方数据库</span>
+              <span class="cmp-b">本地文件 · SQLite · JSONL</span>
+            </div>
+            <div class="cmp-row">
+              <span class="cmp-dim">交互方式</span>
+              <span class="cmp-a">一轮一轮地聊</span>
+              <span class="cmp-b">给目标，危险动作需批准</span>
+            </div>
+            <div class="cmp-row">
+              <span class="cmp-dim">模型</span>
+              <span class="cmp-a">平台绑定</span>
+              <span class="cmp-b">任意 Key，按层级路由</span>
+            </div>
+            <div class="cmp-row">
+              <span class="cmp-dim">费用</span>
+              <span class="cmp-a">订阅加用量</span>
+              <span class="cmp-b">一个二进制，MIT 许可</span>
+            </div>
+            <div class="cmp-row">
+              <span class="cmp-dim">遥测</span>
+              <span class="cmp-a">视厂商而定</span>
+              <span class="cmp-b">没有。无分析、无崩溃上报。</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 隐私 -->
+      <section id="privacy" class="privacy">
+        <div class="container">
+          <p class="eyebrow">隐私与安全</p>
+          <h2 class="h2">本地，意味着可验证。</h2>
+          <p class="sub">下面四条都能在仓库里查到，而不是页面上的四句承诺。</p>
+
+          <div class="priv-grid">
+            <div class="priv-item">
+              <div class="priv-n">01</div>
+              <h3>数据留在磁盘</h3>
+              <p>
+                会话、记忆、任务、设置和审计日志都是本地文件。可以读、可以备份、可以删除。
+              </p>
+              <div class="priv-ev">data/ 就在你的机器上</div>
+            </div>
+            <div class="priv-item">
+              <div class="priv-n">02</div>
+              <h3>危险调用都要过闸门</h3>
+              <p>
+                终端、删除、联网等动作会停下来等你批准，每次批准的范围随任务一起记录。
+              </p>
+              <div class="priv-ev">权限闸门 · 批准范围</div>
+            </div>
+            <div class="priv-item">
+              <div class="priv-n">03</div>
+              <h3>结果留下痕迹</h3>
+              <p>
+                每次工具调用写入 append-only 的 JSONL
+                审计日志，并串成哈希链，事后可以重新校验。
+              </p>
+              <div class="priv-ev">audit.jsonl · 哈希链</div>
+            </div>
+            <div class="priv-item">
+              <div class="priv-n">04</div>
+              <h3>不向你回传数据</h3>
+              <p>
+                没有分析、没有遥测、没有崩溃上报。外发请求都能在仓库里查到：模型调用，以及桌面端检查更新。
+              </p>
+              <div class="priv-ev">0 分析 · 0 崩溃上报</div>
+            </div>
+          </div>
+
+          <div class="priv-foot">
+            <a
+              href="https://github.com/gleam-ai/Gleam/blob/master/SECURITY.md"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="priv-link"
+              >阅读安全策略 <span aria-hidden="true">↗</span></a
+            >
+            <span class="priv-mail">安全联系 · markgus0@proton.me</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 下载 -->
+      <section id="download" class="section section--flush">
+        <div class="container">
+          <p class="eyebrow">下载</p>
+          <h2 class="h2">一个二进制，不用注册。</h2>
+          <p class="sub">
+            <span id="dl-version">v0.0.47</span> ·
+            <time id="dl-date" datetime="2026-12-08">2026-12-08</time> 发布 ·
+            MIT 许可
+          </p>
+
+          <div class="dl-grid">
+            <div class="dl-card dl-card--main">
+              <div class="dl-top">
+                <span class="dl-label">桌面端 · WINDOWS</span>
+                <span class="pill">推荐</span>
+              </div>
+              <h3>Gleam Windows 版</h3>
+              <p>托盘图标、自动更新、内置运行时。</p>
+              <div class="dl-size">~150 MB<small>NSIS 安装包</small></div>
+              <div class="dl-actions">
+                <a
+                  href="https://github.com/gleam-ai/Gleam/releases/latest/download/Gleam-Setup.exe"
+                  class="btn"
+                  >下载安装包</a
+                >
+              </div>
+            </div>
+
+            <div class="dl-card">
+              <div class="dl-top">
+                <span class="dl-label">命令行</span>
+              </div>
+              <h3>Gleam CLI</h3>
+              <p>给脚本和服务器用的单文件程序。</p>
+              <div class="dl-size">16 MB<small>单文件</small></div>
+              <div class="dl-actions">
+                <a
+                  href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-windows-amd64.exe"
+                  class="btn-ghost"
+                  >下载 CLI <span aria-hidden="true">→</span></a
+                >
+              </div>
+            </div>
+          </div>
+
+          <div class="platforms">
+            <a
+              class="plat"
+              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-darwin-arm64"
+            >
+              <span class="plat-name">macOS <span>ARM</span></span>
+              <span class="plat-desc">Apple Silicon</span>
+              <span class="plat-size">~15 MB</span>
+            </a>
+            <a
+              class="plat"
+              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-darwin-amd64"
+            >
+              <span class="plat-name">macOS <span>INTEL</span></span>
+              <span class="plat-desc">x86_64</span>
+              <span class="plat-size">~16 MB</span>
+            </a>
+            <a
+              class="plat"
+              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-linux-amd64"
+            >
+              <span class="plat-name">Linux <span>AMD64</span></span>
+              <span class="plat-desc">x86_64 二进制</span>
+              <span class="plat-size">~16 MB</span>
+            </a>
+          </div>
+
+          <p class="dl-note">
+            16 MB 指 CLI 二进制。桌面安装包约 150 MB，因为带了 Electron
+            外壳和更新运行时。所有发布产物都由仓库里的
+            <code>scripts/</code> 构建。
+          </p>
+
+          <div class="build">
+            <span>或者从源码构建</span>
+            <code
+              >git clone https://github.com/gleam-ai/Gleam.git &amp;&amp; cd
+              Gleam &amp;&amp; go build -o gleam ./cmd/gleam</code
+            >
+          </div>
+        </div>
+      </section>
+
+      <!-- 源码与联系 -->
+      <section id="source" class="section source">
+        <div class="container src-grid">
+          <div class="src-intro">
+            <p class="eyebrow">源码与联系</p>
+            <h2 class="h2">开源，也公开设计。</h2>
+            <p>
+              引擎、工具、网页界面、桌面外壳，以及这个页面，都在同一个仓库里。设计规范同样公开。
+            </p>
+            <a class="src-mail" href="mailto:markgus0@proton.me">
+              <span>安全联系</span>
+              markgus0@proton.me
+            </a>
+
+            <div class="contact-strip">
+              <div class="qr">
+                <img
+                  src="images/wechat-qr.png"
+                  alt="微信二维码"
+                  width="68"
+                  height="68"
+                  loading="lazy"
+                />
+                <div class="qr-cap"><b>微信</b>扫码联系作者</div>
+              </div>
+              <div class="qr">
+                <img
+                  src="images/mp-qr.jpg"
+                  alt="公众号二维码"
+                  width="68"
+                  height="68"
+                  loading="lazy"
+                />
+                <div class="qr-cap"><b>公众号</b>宁的AI小站</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="src-links">
+            <a
+              class="src-link"
+              href="https://github.com/gleam-ai/Gleam"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span><strong>代码仓库</strong><em>gleam-ai/Gleam</em></span>
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="src-link"
+              href="https://github.com/gleam-ai/Gleam/releases"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span><strong>发布版本</strong><em>二进制与更新说明</em></span>
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="src-link"
+              href="https://github.com/gleam-ai/Gleam/issues"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span><strong>问题反馈</strong><em>Bug 与需求</em></span>
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="src-link"
+              href="https://github.com/gleam-ai/Gleam/blob/master/SECURITY.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span><strong>安全策略</strong><em>私下披露</em></span>
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="src-link"
+              href="https://github.com/gleam-ai/Gleam/blob/master/docs/GLEAM-DESIGN.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span
+                ><strong>设计规范</strong><em>docs/GLEAM-DESIGN.md</em></span
+              >
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+            <a
+              class="src-link"
+              href="https://github.com/gleam-ai/Gleam/blob/master/LICENSE"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              <span><strong>许可证</strong><em>MIT</em></span>
+              <span class="arrow" aria-hidden="true">↗</span>
+            </a>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="footer">
+      <div class="container footer-inner">
+        <div class="footer-brand">
+          <span class="logo-mark" aria-hidden="true"></span>
+          <span>Gleam</span>
+        </div>
+        <p class="footer-note">用 Go 构建，本地运行。© 2026 Gleam。</p>
+        <div class="footer-links">
+          <a href="index.html" lang="en">EN</a>
           <a
             href="https://github.com/gleam-ai/Gleam"
             target="_blank"
             rel="noopener noreferrer"
-            class="btn-ghost"
-            >GitHub 加星</a
+            >GitHub</a
           >
-        </div>
-        <p class="hero-meta reveal reveal-delay-3">开源 · MIT 许可</p>
-
-        <!-- 推进轨：命令 → 步骤 → 完成卡片 -->
-        <div class="flow reveal reveal-delay-4">
-          <div class="flow-cmd">
-            <span class="prompt">$</span>gleam goal
-            <span class="arg">"整理我的 markdown 文件"</span>
-          </div>
-          <ul class="steps">
-            <li>
-              <span class="ok">✓</span><span class="num">01</span>扫描了 23
-              个文件
-            </li>
-            <li>
-              <span class="ok">✓</span><span class="num">02</span>按主题归为 5
-              类
-            </li>
-            <li>
-              <span class="ok">✓</span><span class="num">03</span>移动 18
-              个文件，更新 3 处链接
-            </li>
-            <li>
-              <span class="ok">✓</span><span class="num">04</span>摘要写入
-              INDEX.md
-            </li>
-          </ul>
-          <div class="finish">
-            <div class="finish-head">
-              <span class="label">完成了</span>
-              <span class="score">自检得分 <b>94 / 100</b></span>
-            </div>
-            <p>它在你没看着的时候做完了整件事。</p>
-          </div>
-        </div>
-
-        <!-- 事实条 -->
-        <div class="facts reveal">
-          <div class="fact">
-            <div class="n">
-              <span class="fact-num" data-target="16">0</span><small> MB</small>
-            </div>
-            <div class="k">单文件大小</div>
-          </div>
-          <div class="fact">
-            <div class="n">
-              <span class="fact-num" data-target="47">0</span>
-            </div>
-            <div class="k">内置工具</div>
-          </div>
-          <div class="fact">
-            <div class="n">
-              <span class="fact-num" data-target="55">0</span><small>%</small>
-            </div>
-            <div class="k">Token 节省</div>
-          </div>
-          <div class="fact">
-            <div class="n"><span class="fact-num" data-target="0">0</span></div>
-            <div class="k">外部依赖</div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- D · 能力：闭环主叙事 + 错落栏 -->
-    <section id="features" class="features">
-      <div class="container">
-        <div class="section-header reveal">
-          <p class="section-eyebrow">Capabilities</p>
-          <h2>
-            <span class="line give">交给它一个目标，</span>
-            <span class="line keep">它还你一个结果。</span>
-          </h2>
-        </div>
-
-        <!-- 主叙事：核心闭环单独成带，不与其余五个能力平级 -->
-        <div class="loop-band reveal">
-          <div class="loop-stage">
-            <div class="loop-num">01</div>
-            <div class="loop-name">规划</div>
-            <p class="loop-note">先把目标拆成有序的步骤，再动手。</p>
-          </div>
-          <div class="loop-stage">
-            <div class="loop-num">02</div>
-            <div class="loop-name">执行</div>
-            <p class="loop-note">DAG 并发推进，每个工具调用都过安全门控。</p>
-          </div>
-          <div class="loop-stage">
-            <div class="loop-num">03</div>
-            <div class="loop-name">复盘</div>
-            <p class="loop-note">自评 0–100 分，低分自动重规划。</p>
-          </div>
-          <p class="loop-read">每个目标都跑完这个闭环——不用你记着催。</p>
-        </div>
-
-        <!-- 签名四：错落栏 1.4 : 1 : 1.1。无图标，mono 编号 + 标签 pill -->
-        <div class="ev-grid">
-          <div class="ev-card reveal">
-            <div class="ev-head">
-              <span class="ev-num">01</span><span class="ev-pill">LOCAL</span>
-            </div>
-            <h3>本地优先</h3>
-            <p>
-              对话、记忆、任务与审计日志都留在本机。只有真实 LLM
-              调用才会离开——用哪家由你决定。
-            </p>
-          </div>
-          <div class="ev-card reveal" data-delay="100">
-            <div class="ev-head">
-              <span class="ev-num">02</span><span class="ev-pill">MODELS</span>
-            </div>
-            <h3>24 家模型厂商</h3>
-            <p>
-              智谱、DeepSeek、Kimi、Qwen、OpenAI、Anthropic、OpenRouter
-              等。分层路由：强模型规划、快模型总结；内置 Mock 可离线体验。
-            </p>
-          </div>
-          <div class="ev-card reveal" data-delay="200">
-            <div class="ev-head">
-              <span class="ev-num">03</span><span class="ev-pill">TOOLS</span>
-            </div>
-            <h3>47 个内置工具</h3>
-            <p>
-              文件、Shell、网页、Git、CSV
-              对账、剪贴板、截图、记忆、定时任务——还可通过 MCP 扩展。
-            </p>
-          </div>
-          <div class="ev-card reveal" data-delay="100">
-            <div class="ev-head">
-              <span class="ev-num">04</span><span class="ev-pill">ROLES</span>
-            </div>
-            <h3>8 种专家角色</h3>
-            <p>
-              通用助手、分析师、创作者、工程师、产品经理、研究员、财税对账专员、运维——也可自定义。每个角色自带系统提示词、工具集与模型层级。
-            </p>
-          </div>
-          <div class="ev-card reveal" data-delay="200">
-            <div class="ev-head">
-              <span class="ev-num">05</span><span class="ev-pill">SKILLS</span>
-            </div>
-            <h3>技能固化</h3>
-            <p>成功的任务会固化为带版本、可复用的技能，并跟踪成功率。</p>
-            <div class="ev-facts">
-              代码审查 <b>92%</b> · 文件整理 <b>87%</b> · Git 流程 <b>95%</b>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Screenshots -->
-    <section id="how-it-works" class="showcase">
-      <div class="container">
-        <div class="section-header reveal">
-          <p class="section-eyebrow">Interface</p>
-          <h2>
-            <span class="line give">它退到一边，</span>
-            <span class="line keep">你专心做事。</span>
-          </h2>
-        </div>
-        <div class="showcase-grid">
-          <div class="showcase-card showcase-card--large reveal">
-            <img
-              src="images/gleam-desktop-01.png"
-              alt="主界面"
-              loading="lazy"
-            />
-            <div class="showcase-label">一句话开始</div>
-          </div>
-          <div class="showcase-card reveal" data-delay="100">
-            <img src="images/settings-llm.png" alt="模型配置" loading="lazy" />
-            <div class="showcase-label">多厂商模型配置</div>
-          </div>
-          <div class="showcase-card reveal" data-delay="200">
-            <img
-              src="images/settings-engine.png"
-              alt="引擎设置"
-              loading="lazy"
-            />
-            <div class="showcase-label">精细引擎控制</div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Download -->
-    <section id="download" class="download">
-      <div class="container">
-        <div class="section-header reveal">
-          <p class="section-eyebrow">Get started</p>
-          <h2>
-            <span class="line give">一个文件。</span>
-            <span class="line keep">零配置。</span>
-          </h2>
-          <p class="section-sub">
-            发布于 <span id="dl-version">v0.0.46</span> ·
-            <time id="dl-date" datetime="2026-12-08">2026-12-08</time> · MIT
-            许可
-          </p>
-        </div>
-        <div class="download-layout">
           <a
-            href="https://github.com/gleam-ai/Gleam/releases/latest/download/Gleam-Setup.exe"
-            class="download-main reveal"
+            href="https://github.com/gleam-ai/Gleam/blob/master/LICENSE"
+            target="_blank"
+            rel="noopener noreferrer"
+            >MIT</a
           >
-            <div class="dm-platform">
-              <svg
-                width="22"
-                height="22"
-                viewBox="0 0 24 24"
-                fill="currentColor"
-                aria-hidden="true"
-              >
-                <path
-                  d="M0 3.449L9.75 2.1v9.451H0m10.949-9.602L24 0v11.4H10.949M0 12.6h9.75v9.451L0 20.699M10.949 12.6H24V24l-12.9-1.801"
-                />
-              </svg>
-              Windows 桌面版 <span class="dm-badge">推荐</span>
-            </div>
-            <p class="dm-desc">一键安装 · 托盘图标 · 自动更新 · 内置运行时</p>
-            <div class="dm-meta">~150 MB · NSIS</div>
-          </a>
-          <div class="download-list">
-            <a
-              class="dl-row reveal"
-              data-delay="100"
-              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-windows-amd64.exe"
-            >
-              <span class="dl-name">Windows CLI</span>
-              <span class="dl-desc">单文件命令行版</span>
-              <span class="dl-size">~16 MB</span>
-            </a>
-            <a
-              class="dl-row reveal"
-              data-delay="150"
-              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-darwin-arm64"
-            >
-              <span class="dl-name">macOS</span>
-              <span class="dl-desc">Apple Silicon</span>
-              <span class="dl-size">~15 MB</span>
-            </a>
-            <a
-              class="dl-row reveal"
-              data-delay="200"
-              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-darwin-amd64"
-            >
-              <span class="dl-name">macOS</span>
-              <span class="dl-desc">Intel</span>
-              <span class="dl-size">~16 MB</span>
-            </a>
-            <a
-              class="dl-row reveal"
-              data-delay="250"
-              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-linux-amd64"
-            >
-              <span class="dl-name">Linux</span>
-              <span class="dl-desc">x86_64 可执行文件</span>
-              <span class="dl-size">~16 MB</span>
-            </a>
-          </div>
-        </div>
-        <p class="download-alt">
-          或从源码构建：
-          <code
-            >git clone https://github.com/gleam-ai/Gleam.git &amp;&amp; cd Gleam
-            &amp;&amp; go build -o gleam ./cmd/gleam</code
-          >
-        </p>
-      </div>
-    </section>
-
-    <!-- Footer -->
-    <footer class="footer">
-      <div class="container">
-        <div class="footer-content">
-          <div class="footer-brand">
-            <img src="favicon.svg" alt="" width="24" height="24" />
-            <span>Gleam</span>
-          </div>
-          <div class="footer-links">
-            <a
-              href="https://github.com/gleam-ai/Gleam"
-              target="_blank"
-              rel="noopener noreferrer"
-              >GitHub</a
-            >
-            <a
-              href="https://github.com/gleam-ai/Gleam/releases"
-              target="_blank"
-              rel="noopener noreferrer"
-              >发布版本</a
-            >
-            <a
-              href="https://github.com/gleam-ai/Gleam/blob/master/LICENSE"
-              target="_blank"
-              rel="noopener noreferrer"
-              >MIT 许可</a
-            >
-            <a
-              href="https://github.com/gleam-ai/Gleam/issues"
-              target="_blank"
-              rel="noopener noreferrer"
-              >问题反馈</a
-            >
-          </div>
-        </div>
-        <div class="footer-qr">
-          <div class="qr-item">
-            <img src="images/wechat-qr.png" alt="微信" loading="lazy" />
-            <div>微信交流</div>
-          </div>
-          <div class="qr-item">
-            <img src="images/mp-qr.jpg" alt="公众号" loading="lazy" />
-            <div>公众号 · 宁的AI小站</div>
-          </div>
-          <div class="qr-item">
-            <img src="images/appreciate-qr.png" alt="赞赏" loading="lazy" />
-            <div>赞赏支持</div>
-          </div>
-        </div>
-        <div class="footer-bottom">
-          <p>由 Go 驱动，本地运行。&copy; 2026 Gleam</p>
         </div>
       </div>
     </footer>

@@ -1,92 +1,93 @@
 /* ==========================================================================
- * 第 12 层 · 工作台视觉层（纸白 / 墨黑 / 赤陶）
+ * 第 12 层 · 工作台视觉层（清新浅色 / 单一品牌绿）
  *
  * 归属：应用壳的语义色、导航、紧凑数据表与通用状态样式。
  * 只覆盖 token 与壳层表现，不改动第 01–11 层的业务布局与交互逻辑。
- * 财务工作台的专用样式后续追加在本层，避免再造一套颜色体系。
+ * 表面不随强调色染色：全应用只有一套品牌绿 accent，浅/深模式各自固定。
+ * 财务工作台的专用样式也在本层，避免再造一套颜色体系。
  * ========================================================================== */
 
-/* ---------- 语义色：浅色（暖纸白 / 墨黑 / 赤陶） ---------- */
-html[data-theme="light"][data-accent] {
+/* ---------- 语义色：浅色（清新近白 / 中性墨绿灰） ---------- */
+html[data-theme="light"] {
   color-scheme: light;
-  --color-bg: #fbf9f4;
-  --frame: #fbf9f4;
+  --color-bg: #f7f8f5;
+  --frame: #f7f8f5;
   --panel: #ffffff;
   --surface: #ffffff;
-  --line: #e5ded2;
-  --surface-line: #e5ded2;
-  --heat-0: #efe9de;
-  --heat-1: #e8e0d2;
-  --nav-sel: rgba(180, 69, 31, 0.09);
-  --hover: rgba(31, 27, 23, 0.05);
-  --glass-highlight: rgba(31, 27, 23, 0.05);
-  --glass-border: rgba(31, 27, 23, 0.1);
+  --line: #e3e6e1;
+  --surface-line: #e3e6e1;
+  --heat-0: #eef1ec;
+  --heat-1: #e6eae4;
+  --nav-sel: rgba(14, 107, 79, 0.1);
+  --hover: rgba(24, 33, 28, 0.05);
+  --glass-highlight: rgba(24, 33, 28, 0.05);
+  --glass-border: rgba(24, 33, 28, 0.1);
   --pop-bg: #ffffff;
-  --color-fg: #1f1b17;
-  --color-fg-muted: #62594f;
-  --color-fg-faint: #7a7064;
-  --color-border: #dfd7c9;
-  --color-border-subtle: rgba(31, 27, 23, 0.08);
+  --color-fg: #1a211e;
+  --color-fg-muted: #5f6b66;
+  --color-fg-faint: #7a8681;
+  --color-border: #dfe4df;
+  --color-border-subtle: rgba(24, 33, 28, 0.08);
   --color-card: #ffffff;
-  --color-inset: #f6f2ea;
-  --color-secondary: #f1ece2;
-  --color-muted: #e9e3d7;
-  --color-destructive: #a93a2b;
-  --danger-rgb: 169 58 43;
-  --color-warning: #8a5608;
-  --warning-rgb: 138 86 8;
-  --color-success: #2f6b4f;
-  --success-rgb: 47 107 79;
-  --color-info: #2e5f86;
-  --info-rgb: 46 95 134;
-  --ink-rgb: 31 27 23;
-  --shadow-rgb: 31 27 23;
+  --color-inset: #f2f4f1;
+  --color-secondary: #edf0ec;
+  --color-muted: #e7ebe6;
+  --color-destructive: #d93b3b;
+  --danger-rgb: 217 59 59;
+  --color-warning: #a86a10;
+  --warning-rgb: 168 106 16;
+  --color-success: #26734a;
+  --success-rgb: 38 115 74;
+  --color-info: #2e7dbf;
+  --info-rgb: 46 125 191;
+  --ink-rgb: 26 33 30;
+  --shadow-rgb: 23 33 29;
   --on-danger: #ffffff;
-  --focus-ring: #b4451f;
+  --focus-ring: #0e6b4f;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
-  --shadow-2: 0 6px 20px -12px rgba(31, 27, 23, 0.35);
-  --shadow-3: 0 18px 48px -24px rgba(31, 27, 23, 0.4);
+  --shadow-2: 0 6px 20px -12px rgba(23, 33, 29, 0.3);
+  --shadow-3: 0 18px 48px -24px rgba(23, 33, 29, 0.36);
 }
 
-/* ---------- 语义色：深色（同一语义的暖黑对应值） ---------- */
-html[data-theme="dark"][data-accent] {
+/* ---------- 语义色：深色（中性墨绿黑，不沿用暖黑） ---------- */
+html[data-theme="dark"] {
   color-scheme: dark;
-  --color-bg: #15130f;
-  --frame: #15130f;
-  --panel: #1c1915;
-  --surface: #1c1915;
-  --line: #332d25;
-  --surface-line: #332d25;
-  --heat-0: #242019;
-  --heat-1: #2b251d;
-  --nav-sel: rgba(231, 144, 104, 0.14);
-  --hover: rgba(242, 237, 228, 0.06);
-  --glass-highlight: rgba(242, 237, 228, 0.06);
-  --glass-border: rgba(242, 237, 228, 0.12);
-  --pop-bg: #1c1915;
-  --color-fg: #f2ede4;
-  --color-fg-muted: #b6ad9e;
-  --color-fg-faint: #938a7c;
-  --color-border: #3a332a;
-  --color-border-subtle: rgba(242, 237, 228, 0.1);
-  --color-card: #1c1915;
-  --color-inset: #100e0b;
-  --color-secondary: #26221c;
-  --color-muted: #2d2821;
-  --color-destructive: #f08a78;
-  --danger-rgb: 240 138 120;
-  --color-warning: #e3b56f;
-  --warning-rgb: 227 181 111;
-  --color-success: #7cc49b;
-  --success-rgb: 124 196 155;
-  --color-info: #8ab8da;
-  --info-rgb: 138 184 218;
-  --ink-rgb: 242 237 228;
+  --color-bg: #0f1310;
+  --frame: #0f1310;
+  --panel: #161b17;
+  --surface: #161b17;
+  --line: #2a312b;
+  --surface-line: #2a312b;
+  --heat-0: #1f2520;
+  --heat-1: #252c26;
+  --nav-sel: rgba(76, 195, 138, 0.12);
+  --hover: rgba(235, 242, 236, 0.06);
+  --glass-highlight: rgba(235, 242, 236, 0.06);
+  --glass-border: rgba(235, 242, 236, 0.12);
+  --pop-bg: #161b17;
+  --color-fg: #e9efe9;
+  --color-fg-muted: #a5b1a8;
+  --color-fg-faint: #7f8b82;
+  --color-border: #303831;
+  --color-border-subtle: rgba(235, 242, 236, 0.09);
+  --color-card: #161b17;
+  --color-inset: #0b0f0c;
+  --color-secondary: #1d231e;
+  --color-muted: #232a24;
+  --color-destructive: #f05b5b;
+  --danger-rgb: 240 91 91;
+  --color-warning: #eab264;
+  --warning-rgb: 234 178 100;
+  --color-success: #4cc38a;
+  --success-rgb: 76 195 138;
+  --color-info: #74b9e8;
+  --info-rgb: 116 185 232;
+  --ink-rgb: 236 242 237;
   --shadow-rgb: 0 0 0;
-  --on-danger: #2a1208;
-  --focus-ring: #e79068;
+  --on-danger: #2a0d0d;
+  --focus-ring: #4cc38a;
   --radius-sm: 6px;
   --radius-md: 10px;
   --radius-lg: 14px;
@@ -94,29 +95,29 @@ html[data-theme="dark"][data-accent] {
   --shadow-3: 0 18px 48px -24px rgba(0, 0, 0, 0.7);
 }
 
-/* ---------- 默认强调色：赤陶；其余强调色保留用户选择 ---------- */
-html[data-theme="light"][data-accent="gleam"] {
-  --color-accent: #b4451f;
-  --accent-rgb: 180 69 31;
-  --accent-strong: #973719;
+/* ---------- 唯一强调色：品牌绿（与官网同色相；浅色加深保对比度） ---------- */
+html[data-theme="light"][data-accent] {
+  --color-accent: #0e6b4f;
+  --accent-rgb: 14 107 79;
+  --accent-strong: #0a4f3b;
   --color-on-accent: #ffffff;
-  --accent-fill: #b4451f;
-  --accent-fill-strong: #973719;
+  --accent-fill: #0e6b4f;
+  --accent-fill-strong: #0a4f3b;
   --on-accent-fill: #ffffff;
-  --focus-ring: #b4451f;
+  --focus-ring: #0e6b4f;
 }
-html[data-theme="dark"][data-accent="gleam"] {
-  --color-accent: #e79068;
-  --accent-rgb: 231 144 104;
-  --accent-strong: #f0a57f;
-  --color-on-accent: #2a1208;
-  --accent-fill: #c2542a;
-  --accent-fill-strong: #d8663a;
-  --on-accent-fill: #ffffff;
-  --focus-ring: #e79068;
+html[data-theme="dark"][data-accent] {
+  --color-accent: #4cc38a;
+  --accent-rgb: 76 195 138;
+  --accent-strong: #6ed9a4;
+  --color-on-accent: #06281c;
+  --accent-fill: #4cc38a;
+  --accent-fill-strong: #6ed9a4;
+  --on-accent-fill: #06281c;
+  --focus-ring: #4cc38a;
 }
 
-/* ---------- 主操作：实色赤陶，去掉渐变与发光 ---------- */
+/* ---------- 主操作：实色品牌绿，去掉渐变与发光 ---------- */
 html[data-theme] .btn-primary {
   background: var(--accent-fill);
   box-shadow: none;

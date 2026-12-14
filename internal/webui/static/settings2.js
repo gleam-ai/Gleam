@@ -670,19 +670,6 @@ const S2 = (() => {
       }));
   }
 
-  const THEMES = [
-    { id: 'gleam', name: '微光', sw: '#D7FB58' },
-    { id: 'emerald', name: '森林', sw: '#34D399' },
-    { id: 'mint', name: '薄荷', sw: '#5FD3A6' },
-    { id: 'bee', name: '蜜蜂', sw: '#E8C547' },
-    { id: 'parchment', name: '羊皮纸', sw: '#E5825E' },
-  ];
-  const EXTRA_ACCENTS = [
-    { id: 'violet', name: '星云紫', sw: '#8B7CF6' },
-    { id: 'blue', name: '晴空蓝', sw: '#4C8DFF' },
-    { id: 'amber', name: '暖阳橙', sw: '#F5A524' },
-    { id: 'rose', name: '樱粉', sw: '#F472B6' },
-  ];
   const MODE_NAMES = { code: '编程', work: '目标' };
   const currentMode = () => {
     const b = document.querySelector('#task-seg button[aria-pressed="true"]');
@@ -690,8 +677,6 @@ const S2 = (() => {
   };
   function applyModeBinding(mode) {
     const bind = (UIPrefs.get().modeBind || {})[mode] || {};
-    if (bind.accent && bind.accent !== UIPrefs.get().accent)
-      UIPrefs.set({ accent: bind.accent });
     if (bind.perm) {
       const cur = document.querySelector(
         '#perm-list button[aria-checked="true"]',
@@ -733,9 +718,6 @@ const S2 = (() => {
       UIPrefs.set({ modeBind: all });
       if (currentMode() === mode) applyModeBinding(mode);
     };
-    const themeOpts = [{ value: '', label: '不绑定' }].concat(
-      THEMES.concat(EXTRA_ACCENTS).map((t) => ({ value: t.id, label: t.name })),
-    );
     const permOpts = [
       { value: '', label: '不改变' },
       { value: 'plan_first', label: '执行前询问' },
@@ -744,17 +726,6 @@ const S2 = (() => {
     const section = (mode, desc) => [
       label(MODE_NAMES[mode] + (currentMode() === mode ? ' · 当前' : '')),
       card(
-        row({
-          icon: 'appearance',
-          title: '绑定主题',
-          desc: `切换到「${MODE_NAMES[mode]}」时自动换成这个主题色。`,
-          control: select(
-            themeOpts,
-            (binds[mode] || {}).accent || '',
-            (v) => setBind(mode, { accent: v }),
-            { labelText: '绑定主题' },
-          ),
-        }),
         row({
           icon: 'shield',
           title: '默认执行权限',
@@ -771,7 +742,7 @@ const S2 = (() => {
     root.replaceChildren(
       head(
         '模式配置',
-        '侧栏顶部的「编程 / 目标」切换时，顺带切换的界面与权限偏好。只保存在本机。',
+        '侧栏顶部的「编程 / 目标」切换时，顺带切换的执行权限。只保存在本机。',
       ),
       ...section(
         'code',
@@ -878,55 +849,6 @@ const S2 = (() => {
       panel.replaceChildren(root);
     }
     const p = UIPrefs.get();
-    const cards = h(
-      'div',
-      { class: 's2-theme-grid', role: 'radiogroup', 'aria-label': '主题' },
-      ...THEMES.map((t) => {
-        const b = h(
-          'button',
-          {
-            type: 'button',
-            class: 's2-theme',
-            role: 'radio',
-            'aria-checked': String(p.accent === t.id),
-            dataset: { accent: t.id },
-            style: `--sw:${t.sw}`,
-            onclick: () => {
-              UIPrefs.set({ accent: t.id });
-              renderAppearance();
-            },
-          },
-          h(
-            'span',
-            { class: 's2-theme-prev', 'aria-hidden': 'true' },
-            h('span', { class: 's2-theme-bar' }),
-            h('span', { class: 's2-theme-line' }),
-            h('span', { class: 's2-theme-line s2-theme-line--short' }),
-            h('span', { class: 's2-theme-dot' }),
-          ),
-          h('span', { class: 's2-theme-name', text: t.name }),
-        );
-        return b;
-      }),
-    );
-    const swatches = h(
-      'div',
-      { class: 's2-swatches' },
-      ...EXTRA_ACCENTS.map((t) =>
-        h('button', {
-          type: 'button',
-          class: 's2-swatch',
-          title: t.name,
-          'aria-label': t.name,
-          'aria-pressed': String(p.accent === t.id),
-          style: `--sw:${t.sw}`,
-          onclick: () => {
-            UIPrefs.set({ accent: t.id });
-            renderAppearance();
-          },
-        }),
-      ),
-    );
     const pref = (key, opts, title) =>
       select(
         opts,
@@ -950,17 +872,7 @@ const S2 = (() => {
       return field;
     };
     root.replaceChildren(
-      head('外观', '主题、颜色模式与排版。外观偏好只保存在本机。'),
-      label('主题'),
-      card(
-        h('div', { class: 's2-theme-wrap' }, cards),
-        row({
-          icon: 'appearance',
-          title: '其他强调色',
-          desc: '不想用整套主题时，只换强调色。',
-          control: swatches,
-        }),
-      ),
+      head('外观', '颜色模式与排版。外观偏好只保存在本机。'),
       label('显示'),
       card(
         row({

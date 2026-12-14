@@ -24,9 +24,9 @@
   --color-fg-muted: #99a3ab; /* 次文本 */
   --color-fg-faint: #7c8892; /* 提示/占位：抬到 ≥4.5:1，浅一档仍读作次要 */
 
-  --color-accent: #34d399; /* 微光绿：CTA / 激活 / 状态 */
-  --accent-rgb: 52 211 153;
-  --accent-strong: #10b981;
+  --color-accent: #4cc38a; /* 品牌绿（无属性时的深色兜底；浅色由第 12 层加深） */
+  --accent-rgb: 76 195 138;
+  --accent-strong: #6ed9a4;
   --color-on-accent: #06281c;
   --color-destructive: #f05b5b;
   --color-warning: #eab264;
@@ -4651,70 +4651,9 @@ details.schema pre {
   margin-top: var(--space-2);
 }
 
-/* ============ 主题皮肤：深浅模式 + 强调色 ============ */
-/* JS 在 <html> 上设置 data-theme（dark/light）与 data-accent。
-   默认（无属性）保持深色 + 微光绿，保证首帧不闪白。 */
-
-html[data-accent="emerald"] {
-  --color-accent: #34d399;
-  --accent-rgb: 52 211 153;
-  --accent-strong: #10b981;
-  --color-on-accent: #06281c;
-}
-html[data-accent="violet"] {
-  --color-accent: #8b7cf6;
-  --accent-rgb: 139 124 246;
-  --accent-strong: #7062ee;
-  --color-on-accent: #ffffff;
-}
-html[data-accent="blue"] {
-  --color-accent: #4c8dff;
-  --accent-rgb: 76 141 255;
-  --accent-strong: #2f74f0;
-  --color-on-accent: #ffffff;
-}
-html[data-accent="amber"] {
-  --color-accent: #f5a524;
-  --accent-rgb: 245 165 36;
-  --accent-strong: #e08e0b;
-  --color-on-accent: #2a1a02;
-}
-html[data-accent="rose"] {
-  --color-accent: #f472b6;
-  --accent-rgb: 244 114 182;
-  --accent-strong: #ec4899;
-  --color-on-accent: #ffffff;
-}
-
-/* 浅色模式下强调色用作文字/边框时对比度不足，逐色加深。
-   选择器带两个属性（0,2,1），压过上面单属性和浅色 :root 的声明。 */
-html[data-theme="light"][data-accent="emerald"] {
-  --color-accent: #0b8a5e;
-  --accent-rgb: 11 138 94;
-  --accent-strong: #097a52;
-  --color-on-accent: #ffffff;
-}
-html[data-theme="light"][data-accent="violet"] {
-  --color-accent: #6a55e0;
-  --accent-rgb: 106 85 224;
-  --accent-strong: #5641cc;
-}
-html[data-theme="light"][data-accent="blue"] {
-  --color-accent: #2563eb;
-  --accent-rgb: 37 99 235;
-  --accent-strong: #1d4fd7;
-}
-html[data-theme="light"][data-accent="amber"] {
-  --color-accent: #b45309;
-  --accent-rgb: 180 83 9;
-  --accent-strong: #974506;
-  --color-on-accent: #ffffff;
-}
-html[data-theme="light"][data-accent="rose"] {
-  --color-accent: #db2777;
-  --accent-rgb: 219 39 119;
-  --accent-strong: #be1b63;
-}
+/* ============ 主题模式：只有深浅 ============ */
+/* JS 在 <html> 上设置 data-theme（dark/light）与固定的 data-accent="gleam"。
+   强调色 token 只在第 12 层定义；这里保留根兜底，保证首帧不闪白。 */
 
 /* ---- 浅色模式：中性暖灰一族，卡片纯白 + 轻阴影 ---- */
 html[data-theme="light"] {
@@ -4821,50 +4760,6 @@ html[data-theme="light"] .quick-card:hover {
 }
 html[data-theme="light"] .goal-summary tr:nth-child(even) td {
   background: rgba(var(--ink-rgb) / 0.025);
-}
-
-/* ---- 强调色色板选择器 ---- */
-.accent-row {
-  display: flex;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-}
-.accent-swatch {
-  width: 30px;
-  height: 30px;
-  border-radius: 10px;
-  border: 2px solid transparent;
-  background: transparent;
-  padding: 0;
-  cursor: pointer;
-  display: grid;
-  place-items: center;
-  transition:
-    transform var(--dur-fast) var(--ease-spring),
-    border-color var(--dur-fast) ease;
-}
-.accent-swatch span {
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
-  background: var(--sw);
-  box-shadow: 0 2px 8px color-mix(in srgb, var(--sw) 40%, transparent);
-  display: block;
-}
-.accent-swatch:hover {
-  transform: scale(1.08);
-}
-.accent-swatch[aria-pressed="true"] {
-  border-color: var(--sw);
-}
-.accent-swatch[aria-pressed="true"] span::after {
-  content: "✓";
-  color: var(--color-bg);
-  font-size: var(--fs-xs);
-  font-weight: 800;
-  display: grid;
-  place-items: center;
-  height: 100%;
 }
 
 /* ============ 成长视图 ============ */

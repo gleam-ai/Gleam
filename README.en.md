@@ -22,13 +22,13 @@ Gleam is neither a chat box nor a dumb task runner. It is a **desktop agent with
 
 ---
 
-## What's new in v0.0.46
+## What's new in v0.0.47
 
-- Four permission tiers (L0–L3) and the `browser_use` tool for navigation, reading, interaction, and screenshots
-- A finance workspace for local bank and intercompany CSV reconciliation
-- Chinese and English CSV header aliases with ambiguous-column rejection
-- Paginated differences, source-row SHA-256 verification, and report downloads
-- Synchronized desktop/CLI versions and refreshed release gates
+- A single fixed brand green accent (light `#0e6b4f`, dark `#4cc38a`) with clean light surfaces across all 12 CSS layers
+- Removed legacy theme bundles, extra accent swatches, and the per-surface warm-paper repaint
+- Appearance settings keep color mode (system / light / dark), typography, thinking status, and app icon
+- Redesigned Chinese and English website with light paper-and-green styling and version/date badges bound to the release owner
+- Settings text inputs now follow surface tokens instead of the browser's default field color
 
 ---
 

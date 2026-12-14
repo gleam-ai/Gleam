@@ -39,7 +39,6 @@ html[data-theme="dark"] {
   --on-warning: #342104;
   --scrim: rgba(0 0 0 / 0.5);
   --scrim-blur: 4px;
-  /* 旧强调色（星云紫 / 晴空蓝 / 暖阳橙 / 樱粉）没有专属表面：给一套中性的深色底，免得落回浅色默认值 */
   --frame: #1c1e1d;
   --panel: #151716;
   --line: #2e3330;
@@ -521,14 +520,6 @@ html[data-theme] #nav-more.has-active > .nav-more-toggle::before {
 .tool-name {
   font-family: var(--font-mono);
   font-size: var(--fs-sm);
-}
-
-/* 强调色色板：去掉投影与渐变，选中用一圈强调色 */
-html[data-theme] .accent-swatch {
-  box-shadow: none;
-}
-html[data-theme] .accent-swatch span {
-  box-shadow: none;
 }
 
 /* 滚动条：所有主题一致的细条 */
