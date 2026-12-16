@@ -128,9 +128,6 @@
       }
     });
 
-    window.addEventListener('gleam:approval', (event) =>
-      onApproval(event.detail),
-    );
     window.addEventListener('gleam:approval-resolved', (event) =>
       onApprovalResolved(event.detail),
     );
@@ -154,6 +151,8 @@
   async function refreshWorkspace() {
     const chip = byId('fin-ws-chip');
     const pathEl = byId('fin-ws-path');
+    state.workspace = '';
+    updateAvailability();
     try {
       const ws = await api('GET', '/api/workspace');
       state.workspace = (ws.workspace || '').trim();
@@ -413,6 +412,8 @@
     showApproval(false);
     updateAvailability();
 
+    const current = state.current;
+    current.recovery = setTimeout(recoverApproval, 800, current, 0);
     try {
       const res = await api(
         'POST',
@@ -455,6 +456,7 @@
           : PHASES[phase][2];
       renderProgress(phase, detail);
     } finally {
+      clearTimeout(current.recovery);
       if (state.current) state.current.active = false;
       updateAvailability();
       showApproval(false);
@@ -476,14 +478,53 @@
     byId('fin-progress-text').textContent = detail || preset[2];
   }
 
-  function onApproval(approval) {
+  // A direct call may reach the server before the event stream is connected.
+  // Recover the pending decision by request ID without resubmitting the tool.
+  async function recoverApproval(current, attempt) {
+    if (
+      state.current !== current ||
+      current.phase !== 'submitting' ||
+      !current.active
+    )
+      return;
+    try {
+      const { approvals } = await api('GET', '/api/approvals', undefined, {
+        signal: current.controller.signal,
+      });
+      if (state.current !== current) return;
+      const pending = approvals?.find(
+        (ap) => ap.request_id === current.reqID && !ap.task_id,
+      );
+      if (pending && claimApproval(pending)) return;
+    } catch {
+      // Only retry the read. A missing response is never an approval.
+    }
+    if (attempt < 2 && current.active && current.phase === 'submitting') {
+      current.recovery = setTimeout(
+        recoverApproval,
+        1600 * (attempt + 1),
+        current,
+        attempt + 1,
+      );
+    }
+  }
+
+  function claimApproval(approval) {
     const current = state.current;
-    if (!current || !current.active || !approval) return;
-    if (!approval.request_id || approval.request_id !== current.reqID) return;
-    current.approvalID = approval.id || '';
+    if (
+      !current?.active ||
+      !approval?.id ||
+      approval.task_id ||
+      approval.request_id !== current.reqID
+    )
+      return false;
+    if (current.phase !== 'submitting' || current.controller.signal.aborted)
+      return true;
+    current.approvalID = approval.id;
     current.phase = 'waiting';
     renderProgress('waiting');
     renderApproval(approval);
+    return true;
   }
 
   function renderApproval(approval) {
@@ -535,8 +576,15 @@
           note: approved ? '在财务工作台批准' : '在财务工作台拒绝',
         },
       );
+      if (
+        state.current !== current ||
+        !current.active ||
+        current.controller.signal.aborted
+      )
+        return;
       showApproval(false);
       if (approved) {
+        current.phase = 'running';
         renderProgress('running', '已批准，本地核对执行中…');
       } else {
         current.phase = 'denied';
@@ -553,7 +601,13 @@
 
   function onApprovalResolved(info) {
     const current = state.current;
-    if (!current || !info || info.id !== current.approvalID) return;
+    if (
+      !current?.active ||
+      !info ||
+      info.id !== current.approvalID ||
+      current.controller.signal.aborted
+    )
+      return;
     showApproval(false);
     if (!current.resolving && current.phase === 'waiting') {
       renderProgress('running', '审批已处理，等待本地核对返回…');
@@ -632,7 +686,7 @@
       if (!info) continue;
       dl.appendChild(el('dt', null, label));
       const dd = el('dd');
-      dd.appendChild(el('code', 'finance-path', info.path || '—'));
+      dd.append(el('code', 'finance-path', info.path || '—'), ' · ');
       dd.appendChild(
         el(
           'span',
@@ -916,7 +970,8 @@
         const raw = item[column.key];
         if (column.side) {
           const td = el('td', 'num');
-          if (raw) {
+          const row = Number(raw);
+          if (Number.isSafeInteger(row) && row >= 2 && String(row) === raw) {
             const link = el('button', 'finance-src-link', raw);
             link.type = 'button';
             link.title = `查看${SIDE_LABELS[column.side]}源文件第 ${raw} 行`;
@@ -1268,5 +1323,5 @@
     return Boolean(ws) && (p === ws || p.startsWith(ws + '/'));
   }
 
-  window.Finance = { mount };
+  window.Finance = { mount, claimApproval };
 })();
