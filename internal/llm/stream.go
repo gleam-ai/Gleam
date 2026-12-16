@@ -3,6 +3,7 @@ package llm
 import (
 	"bufio"
 	"context"
+	"crypto/rand"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,7 +36,7 @@ const (
 	streamDone
 )
 
-func streamJSON[T any](ctx context.Context, rc io.Reader, req ChatRequest, protocol string, handle func(T) (streamState, error)) error {
+func streamJSON[T any](ctx context.Context, rc io.Reader, protocol string, handle func(T) (streamState, error)) error {
 	frame := 0
 	complete := false
 	var eventErr error
@@ -82,8 +83,9 @@ func streamJSON[T any](ctx context.Context, rc io.Reader, req ChatRequest, proto
 	case err == nil:
 		return nil
 	}
-	slog.WarnContext(ctx, "llm.stream.failed", "task_id", req.TaskID, "protocol", protocol, "frame", frame, "reason", reason)
-	return fmt.Errorf("llm: %s 流式响应（已读 %d 帧）：%w", protocol, frame, err)
+	diagnosticID := rand.Text()
+	slog.Warn("llm.stream.failed", "diagnostic_id", diagnosticID, "protocol", protocol, "frame", frame, "reason", reason)
+	return fmt.Errorf("llm: %s 流式响应（已读 %d 帧，诊断编号 %s）：%w", protocol, frame, diagnosticID, err)
 }
 
 func checkStopReason(reason string) error {

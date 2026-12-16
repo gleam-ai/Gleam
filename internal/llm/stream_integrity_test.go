@@ -54,7 +54,7 @@ func TestStreamIntegrity(t *testing.T) {
 					client = NewAnthropic(srv.URL, "", "m", 0, 0, 0)
 				}
 				var live strings.Builder
-				text, err := client.ChatStream(t.Context(), ChatRequest{TaskID: "test-42"}, func(s string) { live.WriteString(s) })
+				text, err := client.ChatStream(t.Context(), ChatRequest{TaskID: "private-marker"}, func(s string) { live.WriteString(s) })
 				if text != "半句" || live.String() != text {
 					t.Fatalf("returned=%q live=%q", text, live.String())
 				}
@@ -71,12 +71,17 @@ func TestStreamIntegrity(t *testing.T) {
 					t.Fatalf("missing unexpected EOF: %v", err)
 				}
 				log := logs.String()
-				for _, field := range []string{"task_id=test-42", "protocol=" + tc.protocol, "frame=", "reason="} {
+				for _, field := range []string{"diagnostic_id=", "protocol=" + tc.protocol, "frame=", "reason="} {
 					if !strings.Contains(log, field) {
 						t.Fatalf("missing %q in log %s", field, log)
 					}
 				}
-				if strings.Contains(log, "半句") || strings.Contains(log, "secret") {
+				_, suffix, _ := strings.Cut(log, "diagnostic_id=")
+				id, _, _ := strings.Cut(suffix, " ")
+				if id == "" || !strings.Contains(err.Error(), id) {
+					t.Fatal("diagnostic ID must correlate the error and the warning")
+				}
+				if strings.Contains(log, "private-marker") || strings.Contains(log, "半句") || strings.Contains(log, "secret") {
 					t.Fatalf("stream data in log: %s", log)
 				}
 				t.Log(strings.TrimSpace(log))

@@ -282,7 +282,7 @@ func (c *GLMClient) ChatStream(ctx context.Context, req ChatRequest, onDelta fun
 
 	var full strings.Builder
 	var streamUsage *chatUsage
-	err = streamJSON(ctx, resp.Body, req, "chat", func(cr chatResponse) (streamState, error) {
+	err = streamJSON(ctx, resp.Body, "chat", func(cr chatResponse) (streamState, error) {
 		if cr.Error != nil {
 			msg := strings.TrimSpace(cr.Error.Message)
 			if msg == "" {

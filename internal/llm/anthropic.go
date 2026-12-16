@@ -212,7 +212,7 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, onDel
 			Text       string `json:"text"`
 		} `json:"delta"`
 	}
-	err = streamJSON(ctx, rc, req, "anthropic", func(ev streamEvent) (streamState, error) {
+	err = streamJSON(ctx, rc, "anthropic", func(ev streamEvent) (streamState, error) {
 		if ev.Type == "error" || ev.Type == "message_error" {
 			if ev.Error != nil && ev.Error.Message != "" {
 				return streamMore, fmt.Errorf("流式响应错误(%s): %s", ev.Error.Type, ev.Error.Message)

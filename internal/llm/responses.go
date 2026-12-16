@@ -205,7 +205,7 @@ func (c *ResponsesClient) ChatStream(ctx context.Context, req ChatRequest, onDel
 			} `json:"incomplete_details"`
 		} `json:"response"`
 	}
-	err = streamJSON(ctx, rc, req, "responses", func(ev streamEvent) (streamState, error) {
+	err = streamJSON(ctx, rc, "responses", func(ev streamEvent) (streamState, error) {
 		switch ev.Type {
 		case "error":
 			return streamMore, fmt.Errorf("流式响应错误: %s", ev.Message)
