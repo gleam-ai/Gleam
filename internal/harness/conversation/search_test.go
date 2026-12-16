@@ -1,10 +1,97 @@
 package conversation
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
+
+func TestSearchASCIIFolding(t *testing.T) {
+	for r := rune(0); r <= unicode.MaxRune; r++ {
+		if lower := unicode.ToLower(r); lower < utf8.RuneSelf && lowerForSearch(string(r), true) != string(lower) {
+			t.Fatalf("ASCII search loses %U", r)
+		}
+	}
+	text := "分组 İK，访问 PostgreSQL"
+	hit, ok := matchConversation(&Conversation{Messages: []Message{{Content: text}}}, []string{"ik", "postgresql"})
+	if !ok || hit.Count != 2 || !strings.Contains(hit.Excerpts[0], text) {
+		t.Fatalf("search or original casing lost: %+v", hit)
+	}
+}
+
+func BenchmarkConversationSearch(b *testing.B) {
+	data, err := os.ReadFile("../../../CHANGELOG.md")
+	if err != nil {
+		b.Fatal(err)
+	}
+	c := &Conversation{ID: "a1", Title: "Release notes"}
+	for line := range strings.Lines(strings.ReplaceAll(string(data), "\r\n", "\n")) {
+		c.Messages = append(c.Messages, Message{Role: "assistant", Content: line})
+	}
+	store, err := Open(b.TempDir())
+	if err != nil {
+		b.Fatal(err)
+	}
+	if err := store.writeLocked(c); err != nil {
+		b.Fatal(err)
+	}
+	const query = "gleam"
+	want := strings.Count(strings.ToLower(string(data)), query)
+	b.Run("match", func(b *testing.B) {
+		for b.Loop() {
+			if hit, ok := matchConversation(c, []string{query}); !ok || hit.Count != want {
+				b.Fatalf("got %d matches, want %d", hit.Count, want)
+			}
+		}
+	})
+	b.Run("disk", func(b *testing.B) {
+		for b.Loop() {
+			if hits, err := store.Search(query, 1); err != nil || len(hits) != 1 || hits[0].Count != want {
+				b.Fatalf("search failed: %d results, err=%v", len(hits), err)
+			}
+		}
+	})
+}
+
+func TestSearchAcrossMessages(t *testing.T) {
+	s := newSearchTestStore(t)
+	c := mustConvo(t, s, "", Message{Role: "assistant", Content: "PostgreSQL PostgreSQL"},
+		Message{Role: "user", Content: "核对金额"})
+	if _, err := s.Rename(c.ID, "数据库"); err != nil {
+		t.Fatal(err)
+	}
+	mustConvo(t, s, "", Message{Role: "user", Content: "金额"})
+	hits, err := s.Search("postgresql 金额", 10)
+	if err != nil || len(hits) != 1 || hits[0].ID != c.ID || hits[0].Count != 3 ||
+		len(hits[0].MatchedMessages) != 2 || len(hits[0].Excerpts) != 2 {
+		t.Fatalf("split terms: hits=%+v err=%v", hits, err)
+	}
+}
+
+func TestSearchTitleAndBodyScoring(t *testing.T) {
+	c := &Conversation{Title: "账簿", Messages: []Message{
+		{Content: "账簿"}, {Content: "Note"}, {Content: "note"}, {Content: "NOTE"},
+	}}
+	hit, ok := matchConversation(c, []string{"账簿", "note"})
+	if !ok || hit.Count != 6 || len(hit.MatchedMessages) != 4 || len(hit.Excerpts) != maxExcerpts {
+		t.Fatalf("expected double title weight and bounded excerpts, got %+v", hit)
+	}
+	if _, ok := matchConversation(c, []string{"账簿", "missing"}); ok {
+		t.Fatal("a title hit cannot replace a missing term")
+	}
+}
+
+func TestSearchExcerptAfterUnicodeLowercase(t *testing.T) {
+	content := strings.Repeat("K", 200) + "PostgreSQL" + strings.Repeat("中", 200)
+	hit, ok := matchConversation(&Conversation{Messages: []Message{{Content: content}}}, []string{"postgresql"})
+	want := "…" + strings.Repeat("K", excerptRadius) + "PostgreSQL" + strings.Repeat("中", excerptRadius-10) + "…"
+	if !ok || len(hit.Excerpts) != 1 || !strings.HasSuffix(hit.Excerpts[0], want) {
+		t.Fatalf("window shifted or lost the original case: %+v", hit)
+	}
+}
 
 func newSearchTestStore(t *testing.T) *Store {
 	t.Helper()
