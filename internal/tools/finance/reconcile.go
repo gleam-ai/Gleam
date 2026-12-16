@@ -270,6 +270,10 @@ func readLedger(ctx context.Context, path string) (*ledger, error) {
 		}
 		return nil, err
 	}
+	return readLedgerRows(ctx, out, header, reader.Read)
+}
+
+func readLedgerRows(ctx context.Context, out *ledger, header []string, read func() ([]string, error)) (*ledger, error) {
 	if err := toolutil.CheckDuplicateHeaders(header); err != nil {
 		return nil, err
 	}
@@ -281,7 +285,7 @@ func readLedger(ctx context.Context, path string) (*ledger, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		record, err := reader.Read()
+		record, err := read()
 		if err == io.EOF {
 			break
 		}
@@ -373,9 +377,9 @@ func formatAmount(cents int64) string {
 }
 
 func compare(left, right *ledger) (*Result, []Difference, error) {
-	if (right.total > 0 && left.total < math.MinInt64+right.total) ||
-		(right.total < 0 && left.total > math.MaxInt64+right.total) {
-		return nil, nil, fmt.Errorf("两侧合计差额超出支持范围")
+	if (left.total < 0 && right.total > math.MaxInt64+left.total) ||
+		(left.total > 0 && right.total < math.MinInt64+left.total) {
+		return nil, nil, fmt.Errorf("两侧合计差额（右减左）超出支持范围，请按期间拆分后重试")
 	}
 	difference := right.total - left.total
 	result := &Result{
