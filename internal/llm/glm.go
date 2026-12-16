@@ -191,7 +191,7 @@ func (c *GLMClient) post(ctx context.Context, payload chatRequestPayload) (*http
 }
 
 func retryable(ctx context.Context, err error) bool {
-	if ctx.Err() != nil {
+	if ctx.Err() != nil || errors.Is(err, ErrInvalidResponse) || errors.Is(err, ErrEmptyResponse) {
 		return false
 	}
 	var se *statusError
@@ -214,7 +214,7 @@ func (c *GLMClient) do(ctx context.Context, body []byte) (*http.Response, error)
 	if c.APIKey != "" {
 		httpReq.Header.Set("Authorization", "Bearer "+c.APIKey)
 	}
-	resp, err := c.HTTP.Do(httpReq)
+	resp, err := sendRequest(c.HTTP, httpReq)
 	if err != nil {
 		return nil, fmt.Errorf("llm: 请求失败: %w", err)
 	}
@@ -234,24 +234,37 @@ func (c *GLMClient) Chat(ctx context.Context, req ChatRequest) (string, error) {
 		return "", err
 	}
 	defer resp.Body.Close()
+	raw, err := readResponse(resp.Body)
+	if err != nil {
+		return "", err
+	}
 	var cr chatResponse
-	if err := json.NewDecoder(resp.Body).Decode(&cr); err != nil {
-		return "", fmt.Errorf("llm: 解析响应失败: %w", err)
+	if err := json.Unmarshal(raw, &cr); err != nil {
+		return "", fmt.Errorf("%w: %w", ErrInvalidResponse, err)
 	}
 	if cr.Error != nil {
-		return "", fmt.Errorf("llm: API 错误: %s", cr.Error.Message)
+		return "", fmt.Errorf("%w: %s", ErrProviderResponse, cr.Error.Message)
 	}
 	var u Usage
 	if cr.Usage != nil {
 		u = cr.Usage.toUsage()
 	}
 	for _, ch := range cr.Choices {
+		if err := checkStopReason(ch.FinishReason); err != nil {
+			if ch.Message != nil {
+				return ch.Message.Content, err
+			}
+			return "", err
+		}
 		if ch.Message != nil {
+			if strings.TrimSpace(ch.Message.Content) == "" {
+				return "", ErrEmptyResponse
+			}
 			ReportUsage(req, ch.Message.Content, u)
 			return ch.Message.Content, nil
 		}
 	}
-	return "", fmt.Errorf("llm: 响应中无内容")
+	return "", ErrEmptyResponse
 }
 
 func (c *GLMClient) ChatStream(ctx context.Context, req ChatRequest, onDelta func(string)) (string, error) {
@@ -269,34 +282,25 @@ func (c *GLMClient) ChatStream(ctx context.Context, req ChatRequest, onDelta fun
 
 	var full strings.Builder
 	var streamUsage *chatUsage
-	var streamErr error
-	err = scanStream(ctx, resp.Body, func(line string) bool {
-		if !strings.HasPrefix(line, "data:") {
-			return true
-		}
-		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if data == "" {
-			return true
-		}
-		if data == "[DONE]" {
-			return false
-		}
-		var cr chatResponse
-		if err := json.Unmarshal([]byte(data), &cr); err != nil {
-			return true
-		}
+	err = streamJSON(ctx, resp.Body, req, "chat", func(cr chatResponse) (streamState, error) {
 		if cr.Error != nil {
 			msg := strings.TrimSpace(cr.Error.Message)
 			if msg == "" {
 				msg = "未提供原因"
 			}
-			streamErr = fmt.Errorf("llm: 流式响应错误: %s", msg)
-			return false
+			return streamMore, fmt.Errorf("流式响应错误: %s", msg)
 		}
 		if cr.Usage != nil {
 			streamUsage = cr.Usage
 		}
+		state := streamMore
 		for _, ch := range cr.Choices {
+			if ch.FinishReason != "" {
+				if err := checkStopReason(ch.FinishReason); err != nil {
+					return streamMore, err
+				}
+				state = streamUsagePending
+			}
 			if ch.Delta == nil {
 				continue
 			}
@@ -312,16 +316,13 @@ func (c *GLMClient) ChatStream(ctx context.Context, req ChatRequest, onDelta fun
 				}
 			}
 		}
-		return true
+		return state, nil
 	})
 	if err != nil {
 		return full.String(), err
 	}
-	if streamErr != nil {
-		return full.String(), streamErr
-	}
-	if full.Len() == 0 {
-		return "", fmt.Errorf("llm: 流式响应为空")
+	if strings.TrimSpace(full.String()) == "" {
+		return "", fmt.Errorf("流式响应为空: %w", ErrEmptyResponse)
 	}
 	ReportUsage(req, full.String(), streamUsage.toUsage())
 	return full.String(), nil

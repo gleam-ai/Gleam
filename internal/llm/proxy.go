@@ -3,6 +3,7 @@ package llm
 import (
 	"fmt"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"strings"
 	"sync"
@@ -59,7 +60,14 @@ func buildTransport(mode, rawURL string) (http.RoundTripper, error) {
 		if err != nil {
 			return nil, err
 		}
-		tr.Proxy = http.ProxyURL(u)
+		tr.Proxy = func(r *http.Request) (*url.URL, error) {
+			host := r.URL.Hostname()
+			ip, _ := netip.ParseAddr(host)
+			if strings.EqualFold(host, "localhost") || ip.IsLoopback() {
+				return nil, nil
+			}
+			return u, nil
+		}
 		return tr, nil
 	default:
 		return nil, fmt.Errorf("未知的代理方式：%s", mode)

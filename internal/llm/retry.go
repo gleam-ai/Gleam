@@ -5,6 +5,13 @@ import (
 	"time"
 )
 
+type singleAttemptKey struct{}
+
+// WithoutRetries limits an explicit probe to the single request the user approved.
+func WithoutRetries(ctx context.Context) context.Context {
+	return context.WithValue(ctx, singleAttemptKey{}, true)
+}
+
 type RetryConfig struct {
 	MaxAttempts int
 	BaseDelay   time.Duration
@@ -19,7 +26,14 @@ var DefaultRetryConfig = RetryConfig{
 	Multiplier:  2.0,
 }
 
+func singleAttempt(ctx context.Context) bool {
+	return ctx.Value(singleAttemptKey{}) == true
+}
+
 func DoWithRetry[T any](ctx context.Context, cfg RetryConfig, isRetryable func(error) bool, f func() (T, error)) (T, error) {
+	if singleAttempt(ctx) {
+		return f()
+	}
 	var zero T
 	delay := cfg.BaseDelay
 	for attempt := 0; attempt < cfg.MaxAttempts; attempt++ {

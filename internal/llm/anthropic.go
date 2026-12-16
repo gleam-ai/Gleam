@@ -110,7 +110,8 @@ func (c *AnthropicClient) payload(req ChatRequest, stream bool) anthropicPayload
 }
 
 type anthropicResponse struct {
-	Content []struct {
+	StopReason string `json:"stop_reason"`
+	Content    []struct {
 		Type string `json:"type"`
 		Text string `json:"text"`
 	} `json:"content"`
@@ -141,10 +142,10 @@ func (c *AnthropicClient) Chat(ctx context.Context, req ChatRequest) (string, er
 	}
 	var out anthropicResponse
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return "", fmt.Errorf("llm: 解析响应失败: %w", err)
+		return "", fmt.Errorf("%w: %w", ErrInvalidResponse, err)
 	}
 	if out.Error != nil {
-		return "", fmt.Errorf("llm: API 错误: %s", out.Error.Message)
+		return "", fmt.Errorf("%w: %s", ErrProviderResponse, out.Error.Message)
 	}
 	var b strings.Builder
 	for _, part := range out.Content {
@@ -152,8 +153,11 @@ func (c *AnthropicClient) Chat(ctx context.Context, req ChatRequest) (string, er
 			b.WriteString(part.Text)
 		}
 	}
-	if b.Len() == 0 {
-		return "", fmt.Errorf("llm: 响应中无内容")
+	if err := checkStopReason(out.StopReason); err != nil {
+		return b.String(), err
+	}
+	if strings.TrimSpace(b.String()) == "" {
+		return "", ErrEmptyResponse
 	}
 	var u Usage
 	if out.Usage != nil {
@@ -183,50 +187,37 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, onDel
 
 	var full strings.Builder
 	var u Usage
-	var streamErr error
-	err = scanStream(ctx, rc, func(line string) bool {
-		if !strings.HasPrefix(line, "data:") {
-			return true
-		}
-		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if data == "" || data == "[DONE]" {
-			return true
-		}
-		var ev struct {
-			Type  string `json:"type"`
-			Error *struct {
-				Type    string `json:"type"`
-				Message string `json:"message"`
-			} `json:"error"`
-			Message *struct {
-				Usage *struct {
-					InputTokens              int `json:"input_tokens"`
-					OutputTokens             int `json:"output_tokens"`
-					CacheReadInputTokens     int `json:"cache_read_input_tokens"`
-					CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
-				} `json:"usage"`
-			} `json:"message"`
+	type streamEvent struct {
+		Type  string `json:"type"`
+		Error *struct {
+			Type    string `json:"type"`
+			Message string `json:"message"`
+		} `json:"error"`
+		Message *struct {
 			Usage *struct {
 				InputTokens              int `json:"input_tokens"`
 				OutputTokens             int `json:"output_tokens"`
 				CacheReadInputTokens     int `json:"cache_read_input_tokens"`
 				CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
 			} `json:"usage"`
-			Delta struct {
-				Type string `json:"type"`
-				Text string `json:"text"`
-			} `json:"delta"`
-		}
-		if json.Unmarshal([]byte(data), &ev) != nil {
-			return true
-		}
+		} `json:"message"`
+		Usage *struct {
+			InputTokens              int `json:"input_tokens"`
+			OutputTokens             int `json:"output_tokens"`
+			CacheReadInputTokens     int `json:"cache_read_input_tokens"`
+			CacheCreationInputTokens int `json:"cache_creation_input_tokens"`
+		} `json:"usage"`
+		Delta struct {
+			StopReason string `json:"stop_reason"`
+			Text       string `json:"text"`
+		} `json:"delta"`
+	}
+	err = streamJSON(ctx, rc, req, "anthropic", func(ev streamEvent) (streamState, error) {
 		if ev.Type == "error" || ev.Type == "message_error" {
 			if ev.Error != nil && ev.Error.Message != "" {
-				streamErr = fmt.Errorf("llm: 流式响应错误(%s): %s", ev.Error.Type, ev.Error.Message)
-			} else {
-				streamErr = fmt.Errorf("llm: 流式响应错误")
+				return streamMore, fmt.Errorf("流式响应错误(%s): %s", ev.Error.Type, ev.Error.Message)
 			}
-			return false
+			return streamMore, fmt.Errorf("流式响应错误")
 		}
 		switch ev.Type {
 		case "message_start":
@@ -237,6 +228,9 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, onDel
 				u.CompletionTokens = mu.OutputTokens
 			}
 		case "message_delta":
+			if err := checkStopReason(ev.Delta.StopReason); err != nil {
+				return streamMore, err
+			}
 			if ev.Usage != nil {
 				if ev.Usage.OutputTokens > 0 {
 					u.CompletionTokens = ev.Usage.OutputTokens
@@ -248,12 +242,7 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, onDel
 					u.CachedTokens = ev.Usage.CacheReadInputTokens
 				}
 			}
-			if ev.Delta.Text != "" {
-				full.WriteString(ev.Delta.Text)
-				if onDelta != nil {
-					onDelta(ev.Delta.Text)
-				}
-			}
+			fallthrough
 		case "content_block_delta":
 			if ev.Delta.Text != "" {
 				full.WriteString(ev.Delta.Text)
@@ -262,18 +251,15 @@ func (c *AnthropicClient) ChatStream(ctx context.Context, req ChatRequest, onDel
 				}
 			}
 		case "message_stop":
-			return false
+			return streamDone, nil
 		}
-		return true
+		return streamMore, nil
 	})
 	if err != nil {
 		return full.String(), err
 	}
-	if streamErr != nil {
-		return full.String(), streamErr
-	}
-	if full.Len() == 0 {
-		return "", fmt.Errorf("llm: 流式响应为空")
+	if strings.TrimSpace(full.String()) == "" {
+		return "", fmt.Errorf("流式响应为空: %w", ErrEmptyResponse)
 	}
 	ReportUsage(req, full.String(), u)
 	return full.String(), nil
