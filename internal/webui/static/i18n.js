@@ -2124,13 +2124,23 @@ const I18N_WEEKDAYS = {
 const I18N_PLURAL = (n, one, many) => `${n} ${Number(n) === 1 ? one : many}`;
 const I18N_PATTERNS = [
   [
+    /^已从厂商接口拉到 (\d+) 个模型（(.+)），下拉已更新$/,
+    (m, n, host) =>
+      `Fetched ${I18N_PLURAL(n, 'model', 'models')} from ${host}. List updated.`,
+  ],
+  [
+    /^已从厂商接口拉到 (\d+) 个模型：(.+?)。下拉已更新。$/,
+    (m, n, ids) =>
+      `Fetched ${I18N_PLURAL(n, 'model', 'models')} (${ids}). List updated.`,
+  ],
+  [
     /^拉到 (\d+) 个模型（已缓存，下次打开仍可见）$/,
     (m, n) =>
       `Fetched ${I18N_PLURAL(n, 'model', 'models')} (cached; still visible next time)`,
   ],
   [
-    /^内置兜底 \+ 上次拉取（(.+)）$/,
-    (m, when) => `Built-in fallback + last fetch (${when})`,
+    /^内置兜底 [+＋] 上次拉取（(.+)）$/,
+    (m, when) => `Built-in fallback + last fetch (${i18nText(when) || when})`,
   ],
   [/^(\d+) 分钟前$/, (m, n) => `${n} min ago`],
   [/^(\d+) 小时前$/, (m, n) => `${n} h ago`],

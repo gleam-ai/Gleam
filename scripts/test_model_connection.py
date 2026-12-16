@@ -11,20 +11,31 @@ from playwright.sync_api import expect, sync_playwright
 from test_webui_shell import isolated_mock_server
 
 
-def exercise(base, endpoint, output):
+def exercise(base, endpoint, output, english):
+    suffix = "-en" if english else ""
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         page = browser.new_page(
-            locale="zh-CN", viewport={"width": 1366, "height": 820}
+            locale="en-US" if english else "zh-CN",
+            viewport={"width": 1024, "height": 680}
+            if english
+            else {"width": 1366, "height": 820},
+            device_scale_factor=1.5 if english else 1,
         )
         page.set_default_timeout(6000)
         errors = []
         page.on("pageerror", lambda err: errors.append(str(err)))
+        if english:
+            page.add_init_script(
+                """localStorage.setItem("gleam-ui", JSON.stringify({lang:"en", themeMode:"dark"}))"""
+            )
         page.goto(base, wait_until="domcontentloaded")
         page.locator('.primary-nav [data-goto="settings"]').click()
         page.locator('.settings-tab[data-stab="llm"]').click()
         panel = page.locator("#s2-llm")
-        panel.get_by_role("button", name="添加模型").first.click()
+        panel.get_by_role(
+            "button", name="Add model" if english else "添加模型"
+        ).first.click()
         dialog = page.locator(".s2-dialog")
         key = dialog.locator("#s2-dlg-key")
         key.fill("fixture-only")
@@ -33,23 +44,43 @@ def exercise(base, endpoint, output):
         expect(key).to_have_value("")
         dialog.locator("#s2-dlg-name").fill("Local fixture")
         dialog.locator("#s2-dlg-base").fill(endpoint)
-        expect(key).to_have_attribute("placeholder", "本机服务可留空")
-        dialog.get_by_role("button", name="拉取可用模型").click()
+        expect(key).to_have_attribute(
+            "placeholder",
+            "Optional for local services" if english else "本机服务可留空",
+        )
+        dialog.get_by_role(
+            "button",
+            name="Fetch available models" if english else "拉取可用模型",
+        ).click()
         expect(dialog.locator(".s2-dialog-result.is-ok")).to_contain_text(
             "fixture-chat"
         )
-        submit = dialog.get_by_role("button", name="校验并添加")
+        if english:
+            expect(dialog.locator(".s2-dialog-result.is-ok")).to_contain_text(
+                "Fetched 1 model"
+            )
+            expect(
+                dialog.locator(".s2-field-hint").filter(has_text="127.0.0.1")
+            ).to_contain_text("Fetched 1 model")
+        submit = dialog.get_by_role(
+            "button", name="Validate and add" if english else "校验并添加"
+        )
         submit.click()
         notice = dialog.locator(".s2-dialog-result.is-fail")
-        expect(notice).to_contain_text("模型没有返回可用文本")
+        expect(notice).to_contain_text(
+            "No text returned" if english else "模型没有返回可用文本"
+        )
         expect(notice).not_to_contain_text("upstream-marker")
+        assert dialog.evaluate(
+            "(d) => d.scrollWidth <= d.clientWidth && d.getBoundingClientRect().bottom <= innerHeight"
+        )
         if output:
-            dialog.screenshot(path=output / "model-retry.png")
+            dialog.screenshot(path=output / f"model-retry{suffix}.png")
         submit.click()
         expect(dialog).to_have_count(0)
         expect(panel).to_contain_text("Local fixture")
         if output:
-            panel.screenshot(path=output / "model-saved.png")
+            panel.screenshot(path=output / f"model-saved{suffix}.png")
         browser.close()
         assert not errors, errors
 
@@ -58,6 +89,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--english",
+        action="store_true",
+        help="Use English, dark mode and 150% display scaling",
+    )
     args = parser.parse_args()
     calls = []
 
@@ -99,6 +135,7 @@ def main():
                         base,
                         f"http://127.0.0.1:{server.server_port}/v1",
                         args.output,
+                        args.english,
                     )
         finally:
             server.shutdown()
