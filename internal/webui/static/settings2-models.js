@@ -49,6 +49,27 @@
     openai_responses: 'Responses',
     anthropic: 'Messages',
   };
+  function isLocalEndpoint(base) {
+    try {
+      const url = new URL(base);
+      return (
+        ['http:', 'https:'].includes(url.protocol) &&
+        ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+        !url.username &&
+        !url.password
+      );
+    } catch {
+      return false;
+    }
+  }
+  function inputHint(protocol) {
+    if (protocol === 'openai_chat') return '可发送文本和图片，需模型支持图片';
+    if (protocol === 'openai_responses' || protocol === 'anthropic') {
+      return 'Gleam 当前仅支持文本输入';
+    }
+    return '此接口的输入能力待确认';
+  }
+
   function modelListBrief(ids) {
     const head = ids.slice(0, 4).join('、');
     return ids.length > 4 ? `${head} 等 ${ids.length} 个` : head;
@@ -108,13 +129,19 @@
       const plan =
         (p.plans || []).find((x) => x.kind === entry.plan) ||
         (p.plans || [])[0];
-      return { name: p.name, sub: plan ? plan.label : '', id: p.id };
+      return {
+        name: p.name,
+        sub: plan ? plan.label : '',
+        id: p.id,
+        protocol: entry.protocol || plan?.protocol || 'openai_chat',
+      };
     }
     const proto = entry.protocol || 'openai_chat';
     return {
       name:
         proto === 'anthropic' ? 'Anthropic Compatible' : 'OpenAI Compatible',
       sub: (PROTO_LABEL[proto] || proto) + ' API',
+      protocol: proto,
       id: proto === 'anthropic' ? 'custom-anthropic' : 'custom-openai',
     };
   }
@@ -169,7 +196,12 @@
     } else {
       const cards = models.map((m) => {
         const d = describeEntry(m, provs);
-        const keyState = m.api_key_set ? '密钥已设置' : '未设置密钥';
+        const local = !m.provider_id && isLocalEndpoint(m.base_url);
+        const keyState = m.api_key_set
+          ? '密钥已设置'
+          : local
+            ? '本机地址，未配置密钥'
+            : '未设置密钥';
         const isActive = activeModel && activeModel.id === m.id;
         const badges = [];
         if (isActive) badges.push(badge('使用中', 'accent'));
@@ -252,11 +284,12 @@
             ),
             h(
               'small',
-              { class: m.api_key_set ? 's2-ok' : 's2-warn' },
+              { class: m.api_key_set ? 's2-ok' : local ? '' : 's2-warn' },
               hostOf(m.base_url),
               ' · ',
               keyState,
             ),
+            h('small', { text: inputHint(d.protocol) }),
           ),
           actions,
         );
@@ -339,6 +372,21 @@
       'aria-live': 'polite',
       hidden: true,
     });
+    const capabilities = h('div', {
+      id: 's2-dlg-capabilities',
+      class: 's2-field-hint',
+      'aria-live': 'polite',
+    });
+    function describeInputs() {
+      const protocol = target().protocol;
+      capabilities.replaceChildren(
+        PROTO_LABEL[protocol] || protocol,
+        ' · ',
+        inputHint(protocol),
+        ' · ',
+        '校验只检查文本回复，不测试流式输出或工具调用。',
+      );
+    }
     const submit = h(
       'button',
       { type: 'button', class: 'btn btn-primary btn-sm' },
@@ -1003,18 +1051,7 @@
       }
     }
     function keyOptional() {
-      if (!isCustom()) return false;
-      try {
-        const url = new URL(st.base.trim());
-        return (
-          ['http:', 'https:'].includes(url.protocol) &&
-          ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
-          !url.username &&
-          !url.password
-        );
-      } catch {
-        return false;
-      }
+      return isCustom() && isLocalEndpoint(st.base);
     }
     function keyHint() {
       if (st.keySet) return '已设置，留空表示不修改';
@@ -1070,6 +1107,7 @@
             sel('s2-dlg-type', c.types, st.apiType, (v) => {
               st.apiType = v;
               changeEndpoint();
+              describeInputs();
             }),
           ),
         );
@@ -1107,7 +1145,8 @@
           ),
         );
       }
-      kids.push(nameField(), modelField(), keyField());
+      describeInputs();
+      kids.push(capabilities, nameField(), modelField(), keyField());
       kids.push(defaultToggle(), fastToggle());
       body.replaceChildren(...kids);
       validate();

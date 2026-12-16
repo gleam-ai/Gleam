@@ -6,6 +6,13 @@ const I18N_EN = {
   '文本探测通过，工具能力未验证':
     'Text probe passed. Tool support is unverified.',
   本机服务可留空: 'Optional for local services',
+  '本机地址，未配置密钥': 'Local service without a key',
+  '可发送文本和图片，需模型支持图片':
+    'Text and images available. The model must support images',
+  'Gleam 当前仅支持文本输入': 'Text input only in Gleam',
+  此接口的输入能力待确认: 'Input support is unverified',
+  '校验只检查文本回复，不测试流式输出或工具调用。':
+    'Validation checks a text reply only. Streaming and tool calls are untested.',
   '接口没有返回可用模型，请手动填写模型 ID':
     'No models returned. Enter a model ID manually.',
   '无法连接，请检查接口地址、代理或网络设置':

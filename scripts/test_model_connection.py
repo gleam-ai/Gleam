@@ -42,6 +42,23 @@ def exercise(base, endpoint, output, english):
         dialog.locator("#s2-dlg-prov").click()
         dialog.get_by_role("option", name="OpenAI Compatible").click()
         expect(key).to_have_value("")
+        hint = dialog.locator("#s2-dlg-capabilities")
+        image_hint = (
+            "model must support images" if english else "需模型支持图片"
+        )
+        text_only = "Text input only" if english else "仅支持文本输入"
+        expect(hint).to_contain_text(image_hint)
+        expect(hint).to_contain_text("tool calls" if english else "工具调用")
+        dialog.locator("#s2-dlg-type").select_option("openai_responses")
+        expect(hint).to_contain_text("Responses")
+        expect(hint).to_contain_text(text_only)
+        dialog.locator("#s2-dlg-prov").click()
+        dialog.get_by_role("option", name="Anthropic Compatible").click()
+        expect(hint).to_contain_text("Messages")
+        expect(hint).to_contain_text(text_only)
+        dialog.locator("#s2-dlg-prov").click()
+        dialog.get_by_role("option", name="OpenAI Compatible").click()
+        expect(hint).to_contain_text(image_hint)
         dialog.locator("#s2-dlg-name").fill("Local fixture")
         dialog.locator("#s2-dlg-base").fill(endpoint)
         expect(key).to_have_attribute(
@@ -79,8 +96,18 @@ def exercise(base, endpoint, output, english):
         submit.click()
         expect(dialog).to_have_count(0)
         expect(panel).to_contain_text("Local fixture")
+        saved = panel.locator(".s2-model").filter(has_text="Local fixture")
+        expect(saved).to_contain_text(image_hint)
+        expect(saved).to_contain_text(
+            "Local service without a key" if english else "本机地址，未配置密钥"
+        )
         if output:
             panel.screenshot(path=output / f"model-saved{suffix}.png")
+        saved.get_by_role(
+            "button", name="Edit" if english else "编辑", exact=True
+        ).click()
+        expect(hint).to_contain_text(image_hint)
+        expect(hint).to_contain_text("Chat Completions")
         browser.close()
         assert not errors, errors
 
