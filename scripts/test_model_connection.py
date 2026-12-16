@@ -119,7 +119,7 @@ def main():
     parser.add_argument(
         "--english",
         action="store_true",
-        help="Use English, dark mode and 150% display scaling",
+        help="Use English, dark mode and 150%% display scaling",
     )
     args = parser.parse_args()
     calls = []
