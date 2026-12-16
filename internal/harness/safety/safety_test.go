@@ -2,6 +2,7 @@ package safety
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -86,21 +87,22 @@ func TestGate_ReadOnlyAlwaysAllowed(t *testing.T) {
 }
 
 func TestGate_ReadOnlyOutsideWorkspaceNeedsApproval(t *testing.T) {
-	g := New("auto", nil, nil, []string{`D:\ws`}, time.Minute)
+	root, outside := t.TempDir(), t.TempDir()
+	g := New("auto", nil, nil, []string{root}, time.Minute)
 	tool := &fakeTool{name: "file.list", perm: types.PermissionReadOnly}
 
-	inside := g.Evaluate(tool, map[string]any{"path": `D:\ws\sub`})
+	inside := g.Evaluate(tool, map[string]any{"path": filepath.Join(root, "sub")})
 	if inside.NeedApproval {
 		t.Errorf("工作区内只读应放行: %+v", inside)
 	}
-	out := g.Evaluate(tool, map[string]any{"path": `C:\Users\Public\Desktop`})
+	out := g.Evaluate(tool, map[string]any{"path": outside})
 	if !out.NeedApproval {
 		t.Fatalf("工作区外只读应审批: %+v", out)
 	}
-	if len(out.Outside) != 1 || out.Outside[0] != `C:\Users\Public\Desktop` {
+	if len(out.Outside) != 1 || out.Outside[0] != outside {
 		t.Errorf("Outside = %v", out.Outside)
 	}
-	pre := g.EvaluateStep(tool, map[string]any{"path": `C:\Users\Public\Desktop`}, true)
+	pre := g.EvaluateStep(tool, map[string]any{"path": outside}, true)
 	if pre.NeedApproval {
 		t.Errorf("整份计划已批准时不该再问同一条路径: %+v", pre)
 	}
@@ -110,7 +112,8 @@ func TestGate_ReadOnlyOutsideWorkspaceNeedsApproval(t *testing.T) {
 }
 
 func TestGate_SessionTrustOnlyForSensitiveNoPathTools(t *testing.T) {
-	g := New("auto", nil, nil, []string{`D:\ws`}, time.Minute)
+	root := t.TempDir()
+	g := New("auto", nil, nil, []string{root}, time.Minute)
 
 	web := &fakeTool{name: "web.fetch", perm: types.PermissionUserApproved}
 	if d := g.Evaluate(web, nil); !d.NeedApproval {
@@ -126,7 +129,7 @@ func TestGate_SessionTrustOnlyForSensitiveNoPathTools(t *testing.T) {
 	if g.TrustForSession("file.write") {
 		t.Error("写文件工具不能一次批准后永久放行")
 	}
-	if d := g.Evaluate(&fakeTool{name: "file.write", perm: types.PermissionUserApproved}, map[string]any{"path": `D:\other\a.txt`}); !d.NeedApproval {
+	if d := g.Evaluate(&fakeTool{name: "file.write", perm: types.PermissionUserApproved}, map[string]any{"path": filepath.Join(t.TempDir(), "a.txt")}); !d.NeedApproval {
 		t.Errorf("工作区外的写操作仍应逐次审批: %+v", d)
 	}
 }
@@ -148,13 +151,14 @@ func TestGate_TrustedToolBypass(t *testing.T) {
 }
 
 func TestGate_MediumPathCheck(t *testing.T) {
-	g := New("auto", nil, nil, []string{`D:\ws`}, time.Minute)
+	root := t.TempDir()
+	g := New("auto", nil, nil, []string{root}, time.Minute)
 	tool := &fakeTool{name: "file.write", perm: types.PermissionUserApproved}
 
-	if d := g.Evaluate(tool, map[string]any{"path": `D:\ws\sub\a.txt`}); d.NeedApproval {
+	if d := g.Evaluate(tool, map[string]any{"path": filepath.Join(root, "sub", "a.txt")}); d.NeedApproval {
 		t.Errorf("工作区内应放行: %+v", d)
 	}
-	if d := g.Evaluate(tool, map[string]any{"path": `D:\other\a.txt`}); !d.NeedApproval {
+	if d := g.Evaluate(tool, map[string]any{"path": filepath.Join(t.TempDir(), "a.txt")}); !d.NeedApproval {
 		t.Errorf("工作区外应审批: %+v", d)
 	}
 	if d := g.Evaluate(tool, map[string]any{"path": "a.txt"}); d.NeedApproval {
@@ -163,10 +167,11 @@ func TestGate_MediumPathCheck(t *testing.T) {
 }
 
 func TestGate_TaskRootsAreTrustedPerTask(t *testing.T) {
-	g := New("auto", nil, nil, []string{`D:\ws`}, time.Minute)
+	root := t.TempDir()
+	g := New("auto", nil, nil, []string{root}, time.Minute)
 	tool := &fakeTool{name: "file.write", perm: types.PermissionUserApproved}
-	wt := `D:\gleam\worktrees\t1`
-	args := map[string]any{"path": wt + `\a.txt`}
+	wt := t.TempDir()
+	args := map[string]any{"path": filepath.Join(wt, "a.txt")}
 
 	if d := g.EvaluateStepIn(context.Background(), tool, args, false); !d.NeedApproval {
 		t.Errorf("没有 per-task 边界时它就是个外部路径，应当审批: %+v", d)
@@ -175,7 +180,7 @@ func TestGate_TaskRootsAreTrustedPerTask(t *testing.T) {
 	if d := g.EvaluateStepIn(ctx, tool, args, false); d.NeedApproval {
 		t.Errorf("本次任务自己的边界内应当放行: %+v", d)
 	}
-	other := toolutil.WithRoots(context.Background(), []string{`D:\gleam\worktrees\t2`})
+	other := toolutil.WithRoots(context.Background(), []string{t.TempDir()})
 	if d := g.EvaluateStepIn(other, tool, args, false); !d.NeedApproval {
 		t.Errorf("别的任务的边界不能顺带把这条路径变可信: %+v", d)
 	}
