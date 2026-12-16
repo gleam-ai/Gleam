@@ -2,12 +2,55 @@ package conversation
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
+
+func TestImportWriteFailure(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "backup.json")
+	src := newStore(t)
+	mustConvo(t, src, "", Message{Role: "user", Content: "hello"})
+	if err := src.Export(path, ExportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	dst := newStore(t)
+	if err := os.Remove(dst.dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dst.dir, []byte("occupied"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := dst.Import(path); n != 0 || err == nil || !strings.Contains(err.Error(), "1") {
+		t.Fatalf("expected failure at conversation 1, got count=%d err=%v", n, err)
+	}
+}
+
+func TestExportCorruptConversationPreservesBackup(t *testing.T) {
+	s := newStore(t)
+	c := mustConvo(t, s, "", Message{Role: "user", Content: "保留这条消息"})
+	path := filepath.Join(t.TempDir(), "backup.json")
+	if err := s.Export(path, ExportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	before := loadFile(path)
+	if err := os.WriteFile(filepath.Join(s.dir, c.ID+".json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Export(path, ExportOptions{}); err == nil || !strings.Contains(err.Error(), c.ID) {
+		t.Fatalf("expected corrupt conversation ID, got %v", err)
+	}
+	if string(loadFile(path)) != string(before) {
+		t.Fatal("export replaced a good backup with an incomplete one")
+	}
+	if _, err := s.ReassignSpace(DefaultSpaceID, "other"); err == nil || !strings.Contains(err.Error(), c.ID) {
+		t.Fatalf("expected failed move to identify corrupt conversation, got %v", err)
+	}
+}
 
 // TestExportImport tests the conversation export/import functionality.
 func TestExportImport(t *testing.T) {
@@ -176,4 +219,145 @@ func TestImportInvalidFormat(t *testing.T) {
 func loadFile(path string) []byte {
 	data, _ := os.ReadFile(path)
 	return data
+}
+
+func TestImportValidatesWholeBackupBeforeWriting(t *testing.T) {
+	for name, data := range map[string]string{
+		"missing list":  `{"version":1}`,
+		"wrong count":   `{"version":1,"count":2,"conversations":[{"title":"good"}]}`,
+		"null entry":    `{"version":1,"conversations":[{"title":"good"},null]}`,
+		"bad timestamp": `{"version":1,"conversations":[{"title":"good"},{"created_at":"yesterday"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := newStore(t)
+			path := filepath.Join(t.TempDir(), "backup.json")
+			if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if n, err := s.Import(path); err == nil || n != 0 {
+				t.Fatalf("imported %d, err=%v", n, err)
+			}
+			if entries, err := os.ReadDir(s.dir); err != nil || len(entries) != 0 {
+				t.Fatalf("partial write: %v, err=%v", entries, err)
+			}
+		})
+	}
+}
+
+func TestImportLegacyV1(t *testing.T) {
+	s := newStore(t)
+	path := filepath.Join(t.TempDir(), "backup.json")
+	if err := s.Export(path, ExportOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.Import(path); err != nil || n != 0 {
+		t.Fatalf("empty v1 backup: %d, %v", n, err)
+	}
+	const data = `{"version":1,"conversations":[{"title":"old","created_at":"2025-04-03T01:02:03+08:00"}]}`
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if n, err := s.Import(path); n != 1 || err != nil {
+		t.Fatalf("count omitted: %d, %v", n, err)
+	}
+	list, err := s.List()
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list: %v, %v", list, err)
+	}
+	c, err := s.Get(list[0].ID)
+	if err != nil || c.CreatedAt.Format(time.RFC3339) != "2025-04-03T01:02:03+08:00" {
+		t.Fatalf("lost timestamp: %+v, %v", c, err)
+	}
+}
+
+func TestStorePreservesDamagedRecords(t *testing.T) {
+	for _, data := range []string{"null", "{}", `{"id":"abc"}`} {
+		t.Run(data, func(t *testing.T) {
+			dir := t.TempDir()
+			s, err := Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := s.writeLocked(&Conversation{ID: "abc", Title: "first", SpaceID: "work"}); err != nil {
+				t.Fatal(err)
+			}
+			path := filepath.Join(s.dir, "def.json")
+			if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			s, err = Open(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Rename("def", "changed"); err == nil {
+				t.Error("renamed a damaged record")
+			}
+			if n, err := s.ReassignSpace("work", DefaultSpaceID); err == nil || n != 0 {
+				t.Errorf("reassignment moved %d before detecting damage, err=%v", n, err)
+			}
+			if c, err := s.Get("abc"); err != nil || c.Title != "first" || c.SpaceID != "work" {
+				t.Errorf("unrelated record changed: %+v, err=%v", c, err)
+			}
+			if got, err := os.ReadFile(path); err != nil || string(got) != data {
+				t.Errorf("damaged input was rewritten: %q, %v", got, err)
+			}
+		})
+	}
+}
+
+func TestExportCannotReplaceStoreRecord(t *testing.T) {
+	s := newStore(t)
+	c := mustConvo(t, s, "", Message{Role: "user", Content: "unchanged"})
+	path := filepath.Join(s.dir, c.ID+".json")
+	if err := s.Export(path, ExportOptions{}); err == nil {
+		t.Fatal("export targeted a live conversation")
+	}
+	if got, err := s.Get(c.ID); err != nil || got.ID != c.ID || len(got.Messages) != 1 {
+		t.Fatalf("original lost: %+v, %v", got, err)
+	}
+}
+
+func TestExportDuringImport(t *testing.T) {
+	s := newStore(t)
+	dir := t.TempDir()
+	input := filepath.Join(dir, "input.json")
+	const batch = 12
+	data := `{"version":1,"conversations":[` + strings.Repeat(`{"title":"a"},`, batch-1) + `{"title":"b"}]}`
+	if err := os.WriteFile(input, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		<-start
+		if n, err := s.Import(input); err != nil || n != batch {
+			t.Errorf("import: %d, %v", n, err)
+		}
+	})
+	for i := range 8 {
+		wg.Go(func() {
+			<-start
+			out := filepath.Join(dir, fmt.Sprintf("snapshot-%d.json", i))
+			if err := s.Export(out, ExportOptions{}); err != nil {
+				t.Error(err)
+				return
+			}
+			var snapshot struct {
+				Count         int
+				Conversations []Conversation
+			}
+			if err := json.Unmarshal(loadFile(out), &snapshot); err != nil {
+				t.Error(err)
+				return
+			}
+			if snapshot.Count != len(snapshot.Conversations) || (snapshot.Count != 0 && snapshot.Count != batch) {
+				t.Errorf("partial snapshot: count=%d, actual=%d", snapshot.Count, len(snapshot.Conversations))
+			}
+		})
+	}
+	close(start)
+	wg.Wait()
+	if list, err := s.List(); err != nil || len(list) != batch {
+		t.Fatalf("final count=%d, err=%v", len(list), err)
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -51,82 +52,9 @@ const maxTitleRunes = 24
 
 const DefaultSpaceID = "default"
 
-// searchIndex is a lightweight in-memory index for full-text search.
-// It's optional and used to avoid rescanning the entire conversation list on every search.
-type searchIndex struct {
-	mu       sync.RWMutex
-	convoMap map[string]*Conversation  // id -> latest conversation snapshot
-	wordConv map[string]map[string]int // lowercase word -> {convoID: hitCount}
-}
-
-func newSearchIndex() *searchIndex {
-	return &searchIndex{
-		convoMap: make(map[string]*Conversation),
-		wordConv: make(map[string]map[string]int),
-	}
-}
-
-// addOrUpdate inserts or updates a conversation in the index.
-func (idx *searchIndex) addOrUpdate(c *Conversation) {
-	if idx == nil {
-		return // nil-safe guard for tests that don't use buildIndex
-	}
-	idx.mu.Lock()
-	defer idx.mu.Unlock()
-
-	// Index all text (title + content)
-	text := strings.ToLower(c.Title)
-	for _, m := range c.Messages {
-		text += "\n" + strings.ToLower(m.Content)
-	}
-
-	// Remove old word mappings for this convo
-	for word := range idx.wordConv {
-		if _, exists := idx.wordConv[word][c.ID]; exists {
-			delete(idx.wordConv[word], c.ID)
-			if len(idx.wordConv[word]) == 0 {
-				delete(idx.wordConv, word)
-			}
-		}
-	}
-
-	// Build new mappings
-	words := strings.Fields(text)
-	for _, word := range words {
-		if len(word) < 2 {
-			continue
-		}
-		if idx.wordConv[word] == nil {
-			idx.wordConv[word] = make(map[string]int)
-		}
-		idx.wordConv[word][c.ID]++
-	}
-
-	idx.convoMap[c.ID] = c
-}
-
-// getConvo returns a copy of the conversation with given id.
-func (idx *searchIndex) getConvo(id string) (*Conversation, bool) {
-	idx.mu.RLock()
-	defer idx.mu.RUnlock()
-	c, ok := idx.convoMap[id]
-	if !ok {
-		return nil, false
-	}
-	// Return a shallow copy (messages slice is immutable after creation)
-	return c, true
-}
-
 type Store struct {
-	dir   string
-	mu    sync.Mutex
-	index *searchIndex
-
-	// Batch write optimization
-	batchBuf   []Message   // batch write buffer
-	batchID    string      // conversation ID owning the current batch
-	batchTimer *time.Timer // periodic flush timer
-	batchFlush chan string // flush trigger channel (buf size = 1)
+	dir string
+	mu  sync.Mutex
 }
 
 func Open(dataDir string) (*Store, error) {
@@ -141,59 +69,36 @@ func Open(dataDir string) (*Store, error) {
 	return s, nil
 }
 
-// buildIndex rebuilds the in-memory index from all saved conversations.
-func (s *Store) buildIndex() error {
-	entries, err := os.ReadDir(s.dir)
-	if err != nil {
-		return err
-	}
-	for _, e := range entries {
-		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
-			continue
-		}
-		c, err := s.readLocked(filepath.Join(s.dir, e.Name()))
-		if err != nil {
-			continue
-		}
-		s.index.addOrUpdate(c)
-	}
-	return nil
-}
-
-// refreshIndex updates the in-memory index for a specific conversation after read/write.
-func (s *Store) refreshIndex(id string) error {
-	c, err := s.Get(id)
-	if err != nil {
-		return err
-	}
-	s.index.addOrUpdate(c)
-	return nil
-}
-
 func (s *Store) migrateLegacy() error {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		return err
 	}
+	skipped := 0
+	failed := 0
 	for _, e := range entries {
 		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
 			continue
 		}
 		path := filepath.Join(s.dir, e.Name())
-		data, err := os.ReadFile(path)
+		c, err := s.readLocked(path)
 		if err != nil {
+			skipped++
 			continue
 		}
-		var c Conversation
-		if err := json.Unmarshal(data, &c); err != nil || strings.TrimSpace(c.SpaceID) != "" {
+		if strings.TrimSpace(c.SpaceID) != "" {
 			continue
 		}
 		c.SpaceID = DefaultSpaceID
-		out, err := json.MarshalIndent(c, "", "  ")
-		if err != nil {
-			continue
+		if err := writeConversation(path, c); err != nil {
+			failed++
 		}
-		_ = atomicfile.Write(path, out, 0o644)
+	}
+	if failed > 0 {
+		slog.Warn("conversation.migrate.failed", "unwritten", failed)
+	}
+	if skipped > 0 {
+		slog.Warn("conversation.migrate.skip", "unreadable", skipped)
 	}
 	return nil
 }
@@ -212,30 +117,8 @@ func safeRune(r rune) rune {
 	return -1
 }
 
-// NewImportID generates a unique conversation ID for imported conversations.
-// Uses a timestamp-based approach to avoid collisions with existing IDs.
-func NewImportID(title string) string {
-	base := strings.TrimSpace(strings.ReplaceAll(title, " ", "-"))
-	if base == "" {
-		base = "imported"
-	}
-	// Sanitize and ensure valid format
-	id := strings.Map(safeRune, base)
-	if id == "" {
-		id = fmt.Sprintf("import-%d", time.Now().UnixNano()%100000)
-	}
+func NewImportID(_ string) string {
 	return types.NewID()
-}
-
-// writeConversationLocked writes a conversation without acquiring the lock.
-// It assumes the caller already holds s.mu.
-func (s *Store) writeConversationLocked(id string, c *Conversation) error {
-	p := filepath.Join(s.dir, id+".json")
-	b, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return fmt.Errorf("编码会话失败：%w", err)
-	}
-	return atomicfile.Write(p, b, 0o644)
 }
 
 func (s *Store) Create(spaceIDs ...string) (*Conversation, error) {
@@ -275,12 +158,14 @@ func (s *Store) List(spaceIDs ...string) ([]Summary, error) {
 		return nil, fmt.Errorf("读取会话目录失败: %w", err)
 	}
 	var out []Summary
+	skipped := 0
 	for _, e := range entries {
 		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
 			continue
 		}
 		c, err := s.readLocked(filepath.Join(s.dir, e.Name()))
 		if err != nil {
+			skipped++
 			continue
 		}
 		sid := c.SpaceID
@@ -294,6 +179,9 @@ func (s *Store) List(spaceIDs ...string) ([]Summary, error) {
 		summary.SpaceID = sid
 		out = append(out, summary)
 	}
+	if skipped > 0 {
+		slog.Warn("conversation.list.skip", "unreadable", skipped)
+	}
 	sort.Slice(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
 	return out, nil
 }
@@ -306,12 +194,14 @@ func (s *Store) CountBySpace() (map[string]int, error) {
 		return nil, err
 	}
 	counts := map[string]int{}
+	skipped := 0
 	for _, e := range entries {
 		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
 			continue
 		}
 		c, err := s.readLocked(filepath.Join(s.dir, e.Name()))
 		if err != nil {
+			skipped++
 			continue
 		}
 		sid := c.SpaceID
@@ -319,6 +209,9 @@ func (s *Store) CountBySpace() (map[string]int, error) {
 			sid = DefaultSpaceID
 		}
 		counts[sid]++
+	}
+	if skipped > 0 {
+		slog.Warn("conversation.count.skip", "unreadable", skipped)
 	}
 	return counts, nil
 }
@@ -333,7 +226,10 @@ func (s *Store) ReassignSpace(fromID, toID string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	moved := 0
+	// Validate the source before moving anything. The caller deletes the
+	// space only after a successful move. An I/O error is safe to retry
+	// because already moved records no longer belong to the source.
+	var pending []*Conversation
 	for _, e := range entries {
 		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
 			continue
@@ -341,23 +237,24 @@ func (s *Store) ReassignSpace(fromID, toID string) (int, error) {
 		p := filepath.Join(s.dir, e.Name())
 		c, err := s.readLocked(p)
 		if err != nil {
-			continue
+			return 0, fmt.Errorf("尚未迁移会话，请检查 %s 后重试：%w", e.Name(), err)
 		}
 		sid := c.SpaceID
 		if sid == "" {
 			sid = DefaultSpaceID
 		}
-		if sid != fromID {
-			continue
+		if sid == fromID {
+			pending = append(pending, c)
 		}
+	}
+	for moved, c := range pending {
 		c.SpaceID = toID
 		c.UpdatedAt = time.Now()
 		if err := s.writeLocked(c); err != nil {
-			return moved, err
+			return moved, fmt.Errorf("已迁移 %d 条会话，写入 %s 失败：%w", moved, c.ID, err)
 		}
-		moved++
 	}
-	return moved, nil
+	return len(pending), nil
 }
 
 func (s *Store) Append(id string, msg Message) (*Conversation, error) {
@@ -382,8 +279,6 @@ func (s *Store) Append(id string, msg Message) (*Conversation, error) {
 	if err := s.writeLocked(c); err != nil {
 		return nil, err
 	}
-	// Update in-memory index for faster searches
-	s.index.addOrUpdate(c)
 	return c, nil
 }
 
@@ -407,8 +302,6 @@ func (s *Store) Rename(id, title string) (*Conversation, error) {
 	if err := s.writeLocked(c); err != nil {
 		return nil, err
 	}
-	// Update in-memory index for faster searches
-	s.index.addOrUpdate(c)
 	return c, nil
 }
 
@@ -437,15 +330,28 @@ func (s *Store) readLocked(p string) (*Conversation, error) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		return nil, fmt.Errorf("会话文件损坏: %w", err)
 	}
+	// A later write uses the embedded ID. Never let a stale or empty ID
+	// redirect that write to another record, including during migration.
+	if expected, err := s.path(c.ID); err != nil || expected != p {
+		return nil, fmt.Errorf("会话 ID 与文件名不一致，请检查原始文件：%w", ErrInvalidID)
+	}
 	return &c, nil
 }
 
 func (s *Store) writeLocked(c *Conversation) error {
+	path, err := s.path(c.ID)
+	if err != nil {
+		return err
+	}
+	return writeConversation(path, c)
+}
+
+func writeConversation(path string, c *Conversation) error {
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return fmt.Errorf("编码会话失败: %w", err)
 	}
-	if err := atomicfile.Write(filepath.Join(s.dir, c.ID+".json"), b, 0o644); err != nil {
+	if err := atomicfile.Write(path, b, 0o644); err != nil {
 		return fmt.Errorf("写入会话失败: %w", err)
 	}
 	return nil
@@ -477,39 +383,15 @@ func truncate(s string, n int) string {
 	if n <= 0 {
 		return ""
 	}
-	r := []rune(s)
-	if len(r) <= n {
-		return s
-	}
-	// Never cut inside a surrogate pair (emoji) or CJK character;
-	// reserve the last slot for the ellipsis.
-	cut := n - 1
-	if cut < 0 {
-		return ""
-	}
-	if cut >= len(r) {
-		return string(r) + "…"
-	}
-	// If the last rune is a high surrogate, back up to a full character.
-	result := r[:cut]
-	if len(result) > 0 {
-		last := result[len(result)-1]
-		// UTF-16 surrogate ranges: high 0xD800-0xDBFF, low 0xDC00-0xDFFF
-		if last >= 0xD800 && last <= 0xDBFF && cut < len(r) {
-			next := r[cut]
-			if next >= 0xDC00 && next <= 0xDFFF {
-				// Back up past the split pair to the last complete character.
-				for i := len(result) - 2; i >= 0; i-- {
-					if result[i] < 0xD800 || result[i] > 0xDBFF {
-						result = result[:i+1]
-						break
-					}
-				}
-				if len(result) == 0 {
-					return "…"
-				}
-			}
+	cut, count := 0, 0
+	for i := range s {
+		if count == n {
+			return s[:cut] + "…"
 		}
+		if count == n-1 {
+			cut = i
+		}
+		count++
 	}
-	return string(result) + "…"
+	return s
 }

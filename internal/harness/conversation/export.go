@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"gleam/internal/atomicfile"
@@ -22,6 +23,19 @@ func (s *Store) Export(path string, opts ExportOptions) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
+	// A JSON backup in the live store would itself be read as a conversation
+	// on the next scan. Compare directory identities to cover aliases.
+	dest, err := os.Stat(filepath.Dir(path))
+	if err != nil {
+		return fmt.Errorf("检查导出目录失败：%w", err)
+	}
+	store, err := os.Stat(s.dir)
+	if err != nil {
+		return fmt.Errorf("检查会话目录失败：%w", err)
+	}
+	if os.SameFile(dest, store) && strings.EqualFold(filepath.Ext(path), ".json") {
+		return fmt.Errorf("请在会话存储目录之外保存 JSON 备份")
+	}
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		return fmt.Errorf("读取会话目录失败：%w", err)
@@ -33,17 +47,17 @@ func (s *Store) Export(path string, opts ExportOptions) error {
 			continue
 		}
 
+		if opts.Limit > 0 && len(exportList) >= opts.Limit {
+			break
+		}
 		c, err := s.readLocked(filepath.Join(s.dir, e.Name()))
 		if err != nil {
-			continue
+			return fmt.Errorf("导出中止，请检查会话 %s：%w", e.Name(), err)
 		}
 
 		// Apply filters
 		if opts.SpaceID != "" && c.SpaceID != opts.SpaceID {
 			continue
-		}
-		if opts.Limit > 0 && len(exportList) >= opts.Limit {
-			break
 		}
 
 		exportList = append(exportList, c)
@@ -71,7 +85,8 @@ func (s *Store) Export(path string, opts ExportOptions) error {
 }
 
 // Import imports conversations from a JSON file.
-// Returns the number of conversations imported.
+// The entire input is validated before writing. A storage error returns
+// the number of conversations already written, so callers can resume.
 func (s *Store) Import(path string) (int, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -79,9 +94,9 @@ func (s *Store) Import(path string) (int, error) {
 	}
 
 	var importData struct {
-		Version       int               `json:"version"`
-		Count         int               `json:"count"`
-		Conversations []ConversationRaw `json:"conversations"`
+		Version       int                `json:"version"`
+		Count         *int               `json:"count"`
+		Conversations []*ConversationRaw `json:"conversations"`
 	}
 
 	if err := json.Unmarshal(data, &importData); err != nil {
@@ -92,30 +107,39 @@ func (s *Store) Import(path string) (int, error) {
 		return 0, fmt.Errorf("不支持的导入格式版本 %d", importData.Version)
 	}
 
-	imported := 0
-	for _, cr := range importData.Conversations {
-		c, err := convertConversationRaw(&cr)
-		if err != nil {
-			continue
+	// A v1 exporter encodes an empty store as count=0, conversations=null.
+	if importData.Conversations == nil && importData.Count == nil {
+		return 0, fmt.Errorf("备份中缺少 conversations 列表，请重新导出")
+	}
+	if count := importData.Count; count != nil && *count != len(importData.Conversations) {
+		return 0, fmt.Errorf("备份声明 %d 条会话，实际 %d 条，请检查备份是否完整", *count, len(importData.Conversations))
+	}
+	pending := make([]Conversation, len(importData.Conversations))
+	for i, cr := range importData.Conversations {
+		if cr == nil {
+			return 0, fmt.Errorf("第 %d 条会话为空，请检查备份", i+1)
 		}
-
-		// Generate new ID for each conversation. It must live inside the JSON,
-		// not just in the file name: List/Get read the embedded ID, and
-		// ReassignSpace rewrites by it; an empty ID collapses every imported
-		// conversation into the same ".json" file.
-		newID := NewImportID(c.Title)
-		c.ID = newID
-
-		s.mu.Lock()
-		err = s.writeConversationLocked(newID, c)
-		s.mu.Unlock()
-
-		if err == nil {
-			imported++
+		created, err := importTime(cr.CreatedAt)
+		if err != nil {
+			return 0, fmt.Errorf("第 %d 条会话 created_at 无效：%w", i+1, err)
+		}
+		updated, err := importTime(cr.UpdatedAt)
+		if err != nil {
+			return 0, fmt.Errorf("第 %d 条会话 updated_at 无效：%w", i+1, err)
+		}
+		pending[i] = Conversation{
+			ID: NewImportID(cr.Title), Title: cr.Title, SpaceID: cr.SpaceID,
+			Messages: cr.Messages, CreatedAt: created, UpdatedAt: updated,
 		}
 	}
-
-	return imported, nil
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for i := range pending {
+		if err := s.writeLocked(&pending[i]); err != nil {
+			return i, fmt.Errorf("导入第 %d 条会话失败，已写入 %d 条，请检查存储目录后只重试剩余记录：%w", i+1, i, err)
+		}
+	}
+	return len(pending), nil
 }
 
 // ConversationRaw is the JSON structure for importing conversations.
@@ -128,42 +152,16 @@ type ConversationRaw struct {
 	UpdatedAt interface{} `json:"updated_at"`
 }
 
-// convertConversationRaw converts a raw conversation import to a proper Conversation.
-func convertConversationRaw(cr *ConversationRaw) (*Conversation, error) {
-	c := &Conversation{
-		Title:   cr.Title,
-		SpaceID: cr.SpaceID,
+// Older backups may omit timestamps, but malformed values must not
+// silently turn into zero times when the backup is restored.
+func importTime(value any) (time.Time, error) {
+	if value == nil || value == "" {
+		return time.Time{}, nil
 	}
-
-	// Parse timestamps if present
-	if cr.CreatedAt != nil {
-		if ts, ok := cr.CreatedAt.(string); ok {
-			if t, err := time.Parse(time.RFC3339, ts); err == nil {
-				c.CreatedAt = t
-			}
+	if text, ok := value.(string); ok {
+		if t, err := time.Parse(time.RFC3339, text); err == nil {
+			return t, nil
 		}
 	}
-
-	if cr.UpdatedAt != nil {
-		if ts, ok := cr.UpdatedAt.(string); ok {
-			if t, err := time.Parse(time.RFC3339, ts); err == nil {
-				c.UpdatedAt = t
-			}
-		}
-	}
-
-	// Clone messages
-	c.Messages = make([]Message, len(cr.Messages))
-	copy(c.Messages, cr.Messages)
-
-	return c, nil
-}
-
-// exportConversationToFile exports a single conversation to a JSON file.
-func exportConversationToFile(path string, c *Conversation) error {
-	out, err := json.MarshalIndent(c, "", "  ")
-	if err != nil {
-		return fmt.Errorf("编码会话失败：%w", err)
-	}
-	return atomicfile.Write(path, out, 0o644)
+	return time.Time{}, fmt.Errorf("请使用 RFC3339 时间格式")
 }
