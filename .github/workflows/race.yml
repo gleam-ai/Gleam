@@ -1,0 +1,41 @@
+name: Go race checks
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: race-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  race:
+    name: Go race detector (local state and approvals)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CGO_ENABLED: "1"
+      GLEAM_NO_SYS_NOTIFY: "1"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Exercise stores, audit, approvals and finance concurrently
+        shell: bash
+        run: |
+          set -euo pipefail
+          export GLEAM_DATA_DIR="$(mktemp -d)"
+          go test -race -count=2 -timeout 300s \
+            ./internal/harness/conversation ./internal/harness/safety ./internal/tools/finance
+          go test -race -v -count=2 -timeout 300s \
+            -run '^Test(Execute_OutsideConcurrentReadsAskOnce|Execute_ConcurrentSessionToolsAskOnce|DirectToolCall_|GoalAdmissionAndCancellationKeepConversationsSeparate|Finance|LocalFinance|ConcurrentProgressDeliveryMatchesSnapshot)' \
+            ./internal/agent ./internal/webui
