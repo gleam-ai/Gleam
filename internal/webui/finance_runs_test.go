@@ -235,7 +235,7 @@ func TestFinanceRunRegistryPaginationAndDownload(t *testing.T) {
 
 func TestFinanceRunSourceChecksumAndValidation(t *testing.T) {
 	f := newFixture(t, nil)
-	left := "transaction_id,date,amount\nA,2026-01-01,10.00\nB,2026-01-02,20.00\nC,2026-01-03,30.00\n"
+	left := "\ufeff\"transaction_id\",date,amount\nA,2026-01-01,10.00\nB,2026-01-02,20.00\nC,2026-01-03,30.00\n"
 	right := "transaction_id,date,amount\nA,2026-01-01,10.00\n"
 	leftPath := filepath.Join(f.ws, "left.csv")
 	writeRunFile(t, leftPath, left)
@@ -264,7 +264,7 @@ func TestFinanceRunSourceChecksumAndValidation(t *testing.T) {
 	if err := json.Unmarshal(body, &source); err != nil {
 		t.Fatal(err)
 	}
-	if source.RunID != runID || source.Side != "left" || source.Values[0] != "C" || len(source.Header) != 3 {
+	if source.RunID != runID || source.Side != "left" || source.Values[0] != "C" || len(source.Header) != 3 || source.Header[0] != "transaction_id" {
 		t.Fatalf("源行内容不正确：%+v", source)
 	}
 	if code, _, _ := f.getRaw(t, "/api/finance/runs/"+runID+"/source?side=left&row=1"); code != http.StatusBadRequest {
