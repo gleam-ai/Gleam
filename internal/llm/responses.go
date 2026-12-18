@@ -83,6 +83,7 @@ func (c *ResponsesClient) payload(req ChatRequest, stream bool) responsesPayload
 }
 
 type responsesOutput struct {
+	Status string `json:"status"`
 	Output []struct {
 		Type    string `json:"type"`
 		Content []struct {
@@ -107,10 +108,19 @@ type responsesOutput struct {
 func textFromOutput(raw []byte) (string, Usage, error) {
 	var out responsesOutput
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return "", Usage{}, fmt.Errorf("llm: 解析响应失败: %w", err)
+		return "", Usage{}, fmt.Errorf("%w: %w", ErrInvalidResponse, err)
 	}
 	if out.Error != nil {
-		return "", Usage{}, fmt.Errorf("llm: API 错误: %s", out.Error.Message)
+		return "", Usage{}, fmt.Errorf("%w: %s", ErrProviderResponse, out.Error.Message)
+	}
+	switch out.Status {
+	case "", "completed":
+	case "incomplete":
+		return "", Usage{}, fmt.Errorf("%w (incomplete)", ErrTruncated)
+	case "failed", "cancelled":
+		return "", Usage{}, fmt.Errorf("%w (%s)", ErrProviderResponse, out.Status)
+	default:
+		return "", Usage{}, ErrInvalidResponse
 	}
 	var u Usage
 	if out.Usage != nil {
@@ -133,7 +143,7 @@ func textFromOutput(raw []byte) (string, Usage, error) {
 	if s := strings.TrimSpace(out.OutputText); s != "" {
 		return s, u, nil
 	}
-	return "", u, fmt.Errorf("llm: 响应中无内容")
+	return "", u, ErrEmptyResponse
 }
 
 func (c *ResponsesClient) Chat(ctx context.Context, req ChatRequest) (string, error) {
@@ -174,44 +184,40 @@ func (c *ResponsesClient) ChatStream(ctx context.Context, req ChatRequest, onDel
 
 	var full strings.Builder
 	var u Usage
-	var streamErr error
-	err = scanStream(ctx, rc, func(line string) bool {
-		if !strings.HasPrefix(line, "data:") {
-			return true
-		}
-		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
-		if data == "" || data == "[DONE]" {
-			return true
-		}
-		var ev struct {
-			Type     string `json:"type"`
-			Delta    string `json:"delta"`
-			Response *struct {
-				Usage *struct {
-					InputTokens        int `json:"input_tokens"`
-					OutputTokens       int `json:"output_tokens"`
-					InputTokensDetails *struct {
-						CachedTokens int `json:"cached_tokens"`
-					} `json:"input_tokens_details"`
-				} `json:"usage"`
-				Error *struct {
-					Code    string `json:"code"`
-					Message string `json:"message"`
-				} `json:"error"`
-				IncompleteDetails *struct {
-					Reason string `json:"reason"`
-				} `json:"incomplete_details"`
-			} `json:"response"`
-		}
-		if json.Unmarshal([]byte(data), &ev) != nil {
-			return true
-		}
+	type streamEvent struct {
+		Type     string          `json:"type"`
+		Message  string          `json:"message"`
+		Delta    json.RawMessage `json:"delta"`
+		Response *struct {
+			Usage *struct {
+				InputTokens        int `json:"input_tokens"`
+				OutputTokens       int `json:"output_tokens"`
+				InputTokensDetails *struct {
+					CachedTokens int `json:"cached_tokens"`
+				} `json:"input_tokens_details"`
+			} `json:"usage"`
+			Error *struct {
+				Code    string `json:"code"`
+				Message string `json:"message"`
+			} `json:"error"`
+			IncompleteDetails *struct {
+				Reason string `json:"reason"`
+			} `json:"incomplete_details"`
+		} `json:"response"`
+	}
+	err = streamJSON(ctx, rc, "responses", func(ev streamEvent) (streamState, error) {
 		switch ev.Type {
+		case "error":
+			return streamMore, fmt.Errorf("流式响应错误: %s", ev.Message)
 		case "response.output_text.delta":
-			if ev.Delta != "" {
-				full.WriteString(ev.Delta)
+			var delta string
+			if err := json.Unmarshal(ev.Delta, &delta); err != nil {
+				return streamMore, fmt.Errorf("文本增量格式错误：%w", err)
+			}
+			if delta != "" {
+				full.WriteString(delta)
 				if onDelta != nil {
-					onDelta(ev.Delta)
+					onDelta(delta)
 				}
 			}
 		case "response.completed", "response.failed", "response.incomplete":
@@ -242,20 +248,17 @@ func (c *ResponsesClient) ChatStream(ctx context.Context, req ChatRequest, onDel
 				if ev.Type == "response.incomplete" {
 					label = "不完整"
 				}
-				streamErr = fmt.Errorf("llm: 流式响应%s: %s", label, reason)
+				return streamMore, fmt.Errorf("流式响应%s: %s", label, reason)
 			}
-			return false
+			return streamDone, nil
 		}
-		return true
+		return streamMore, nil
 	})
 	if err != nil {
 		return full.String(), err
 	}
-	if streamErr != nil {
-		return full.String(), streamErr
-	}
-	if full.Len() == 0 {
-		return "", fmt.Errorf("llm: 流式响应为空")
+	if strings.TrimSpace(full.String()) == "" {
+		return "", fmt.Errorf("流式响应为空: %w", ErrEmptyResponse)
 	}
 	ReportUsage(req, full.String(), u)
 	return full.String(), nil

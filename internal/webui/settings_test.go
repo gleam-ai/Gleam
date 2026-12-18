@@ -657,3 +657,17 @@ func TestWebUI_SettingsPageRendered(t *testing.T) {
 		t.Error("设置视图未内嵌到首页")
 	}
 }
+
+func TestWebUI_ProbeRequiresJSONObject(t *testing.T) {
+	f := newFixture(t, nil)
+	for _, path := range []string{"/api/llm/test", "/api/llm/models"} {
+		if code, _ := f.status("POST", path, ""); code != 200 {
+			t.Errorf("%s saved model probe got %d", path, code)
+		}
+		for _, body := range []string{"{", "null", "[]", "{} {}"} {
+			if code, _ := f.status("POST", path, body); code != 400 {
+				t.Errorf("%s malformed probe got %d", path, code)
+			}
+		}
+	}
+}

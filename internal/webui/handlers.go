@@ -924,21 +924,23 @@ func (s *Server) handleSettingsSave(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleLLMTest(w http.ResponseWriter, r *http.Request) {
-	var override map[string]any
-	_ = readJSON(r, &override)
-	if override == nil {
-		override = map[string]any{}
-	}
-	writeJSON(w, 200, s.Agent.TestLLMConnection(override))
+	s.probeLLM(w, r, false)
 }
 
 func (s *Server) handleLLMModels(w http.ResponseWriter, r *http.Request) {
+	s.probeLLM(w, r, true)
+}
+
+func (s *Server) probeLLM(w http.ResponseWriter, r *http.Request, list bool) {
 	var override map[string]any
-	_ = readJSON(r, &override)
-	if override == nil {
-		override = map[string]any{}
+	// An empty body uses the saved model. A malformed form must never do so.
+	if r.Body != http.NoBody {
+		if err := readJSON(r, &override); err != nil || override == nil {
+			writeErr(w, 400, "模型探测需要 JSON 对象，请检查请求内容")
+			return
+		}
 	}
-	writeJSON(w, 200, s.Agent.ListLLMModels(override))
+	writeJSON(w, 200, s.Agent.ProbeLLM(r.Context(), override, list))
 }
 
 func (s *Server) handleModelsList(w http.ResponseWriter, _ *http.Request) {
@@ -1439,10 +1441,10 @@ func (s *Server) handleOnboardingSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	testResult := s.Agent.TestLLMConnection(map[string]any{
+	testResult := s.Agent.ProbeLLM(r.Context(), map[string]any{
 		"provider_id": body.ProviderID,
 		"api_key":     body.APIKey,
-	})
+	}, false)
 
 	writeJSON(w, 200, map[string]any{
 		"saved":       true,

@@ -1,4 +1,62 @@
 const I18N_EN = {
+  '接口发生重定向，请直接填写最终的 Base URL':
+    'Redirect received. Enter the final base URL directly.',
+  '未知厂商，请选择预设或使用自定义接口':
+    'Unknown provider. Use a preset or a custom endpoint.',
+  '文本探测通过，工具能力未验证':
+    'Text probe passed. Tool support is unverified.',
+  本机服务可留空: 'Optional for local services',
+  '本机地址，未配置密钥': 'Local service without a key',
+  '可发送文本和图片，需模型支持图片':
+    'Text and images available. The model must support images',
+  'Gleam 当前仅支持文本输入': 'Text input only in Gleam',
+  此接口的输入能力待确认: 'Input support is unverified',
+  '校验只检查文本回复，不测试流式输出或工具调用。':
+    'Validation checks a text reply only. Streaming and tool calls are untested.',
+  '接口没有返回可用模型，请手动填写模型 ID':
+    'No models returned. Enter a model ID manually.',
+  '无法连接，请检查接口地址、代理或网络设置':
+    'Cannot connect. Check the endpoint, proxy, and network.',
+  探测已取消: 'Probe cancelled',
+  '请求超时，请检查模型服务和网络状况':
+    'Request timed out. Check the model service and network.',
+  '响应格式无效，请核对 API 协议、地址和代理设置':
+    'Invalid response. Check the API protocol, URL, and proxy.',
+  '模型没有返回可用文本，请核对模型 ID 和输出限制':
+    'No text returned. Check the model ID and output limit.',
+  '输出被截断，请检查模型输出限制和推理模式':
+    'Output truncated. Check the output limit and reasoning mode.',
+  '服务拒绝返回内容，请检查模型的内容策略':
+    'Content blocked. Check the model content policy.',
+  '认证失败，请检查密钥是否正确或已过期':
+    'Authentication failed. Check that the API key is valid.',
+  '没有访问权限，请核对账号、地域和套餐授权':
+    'Access denied. Check the account, region, and plan.',
+  '未找到接口或模型，请核对 Base URL 和模型 ID':
+    'Endpoint or model not found. Check the base URL and model ID.',
+  '请求受限，请检查额度或稍后重试':
+    'Request limited. Check the quota or retry later.',
+  '模型服务暂不可用，请稍后重试':
+    'Model service temporarily unavailable. Try again later.',
+  '服务拒绝请求，请核对协议、模型和参数':
+    'Request rejected. Check the protocol, model, and parameters.',
+  '当前为离线 Mock 模型，未发起真实网络调用':
+    'Offline mock model. No network request was sent.',
+  '模型 ID 不能为空，请选择或填写模型': 'Select a model or enter a model ID.',
+  '模型配置已不存在，请刷新后重新选择':
+    'Model profile no longer exists. Refresh and select again.',
+  '接口未按要求回复 ok，请检查模型、协议和代理设置':
+    'Expected an OK reply. Check the model, protocol, and proxy.',
+  '不支持的 API 类型，请选择 Chat、Responses 或 Anthropic Messages':
+    'Choose Chat, Responses, or Anthropic Messages.',
+  '所选厂商不提供此套餐，请重新选择套餐或使用自定义地址':
+    'Choose a plan offered by this provider or use a custom endpoint.',
+  '请填写有效的 HTTP(S) Base URL，凭据应填入 API Key':
+    'Enter a valid HTTP(S) base URL. Use the API key field for credentials.',
+  '请填写 base_url 或选择厂商预设':
+    'Enter a base URL or choose a provider preset.',
+  文本探测成功: 'Text probe passed',
+  模型列表获取成功: 'Model list retrieved',
   工作台: 'Workbench',
   资料与能力: 'Library',
   自动化: 'Automations',
@@ -2073,13 +2131,23 @@ const I18N_WEEKDAYS = {
 const I18N_PLURAL = (n, one, many) => `${n} ${Number(n) === 1 ? one : many}`;
 const I18N_PATTERNS = [
   [
+    /^已从厂商接口拉到 (\d+) 个模型（(.+)），下拉已更新$/,
+    (m, n, host) =>
+      `Fetched ${I18N_PLURAL(n, 'model', 'models')} from ${host}. List updated.`,
+  ],
+  [
+    /^已从厂商接口拉到 (\d+) 个模型：(.+?)。下拉已更新。$/,
+    (m, n, ids) =>
+      `Fetched ${I18N_PLURAL(n, 'model', 'models')} (${ids}). List updated.`,
+  ],
+  [
     /^拉到 (\d+) 个模型（已缓存，下次打开仍可见）$/,
     (m, n) =>
       `Fetched ${I18N_PLURAL(n, 'model', 'models')} (cached; still visible next time)`,
   ],
   [
-    /^内置兜底 \+ 上次拉取（(.+)）$/,
-    (m, when) => `Built-in fallback + last fetch (${when})`,
+    /^内置兜底 [+＋] 上次拉取（(.+)）$/,
+    (m, when) => `Built-in fallback + last fetch (${i18nText(when) || when})`,
   ],
   [/^(\d+) 分钟前$/, (m, n) => `${n} min ago`],
   [/^(\d+) 小时前$/, (m, n) => `${n} h ago`],
