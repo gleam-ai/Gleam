@@ -2,30 +2,19 @@ package accounting
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/csv"
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"sort"
 	"strings"
-	"time"
 
 	"gleam/internal/harness/registry"
+	"gleam/internal/tools/ledgercsv"
 	"gleam/internal/tools/toolutil"
 	"gleam/pkg/types"
 )
-
-const (
-	maxInputBytes = 64 << 20
-	previewLimit  = 200
-)
-
-var amountPattern = regexp.MustCompile(`^[+-]?\d+(?:\.\d{1,2})?$`)
 
 // ledgerColumns is the single source of truth for the intercompany CSV header
 // contract: parsing and the tool description both derive from it. Intercompany
@@ -98,12 +87,7 @@ func (t *crossCheckTool) Paths(ctx context.Context, args map[string]any) []strin
 	return paths
 }
 
-type InputInfo struct {
-	Path   string `json:"path"`
-	Bytes  int64  `json:"bytes"`
-	SHA256 string `json:"sha256"`
-	Rows   int    `json:"rows"`
-}
+type InputInfo = ledgercsv.InputInfo
 
 type Counts struct {
 	Matched               int `json:"matched"`
@@ -129,10 +113,7 @@ type Inputs struct {
 	Subsidiary InputInfo `json:"subsidiary"`
 }
 
-type Outputs struct {
-	CSVPath  string `json:"csv_path"`
-	JSONPath string `json:"json_path"`
-}
+type Outputs = ledgercsv.Outputs
 
 type Result struct {
 	SchemaVersion    int         `json:"schema_version"`
@@ -206,11 +187,9 @@ func (t *crossCheckTool) Execute(ctx context.Context, args map[string]any) (any,
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	outputs, err := writeOutputs(ctx, outputDir, diffs, result)
-	if err != nil {
+	if err := writeOutputs(ctx, outputDir, diffs, result); err != nil {
 		return nil, err
 	}
-	result.Outputs = outputs
 	return result, nil
 }
 
@@ -218,43 +197,16 @@ func samePath(a, b string) bool {
 	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 }
 
-func csvCell(value string) string {
-	trimmed := strings.TrimLeft(value, " \t\r\n")
-	if trimmed == "" {
-		return value
-	}
-	switch trimmed[0] {
-	case '=', '+', '-', '@':
-		return "'" + value
-	default:
-		return value
-	}
-}
-
 func readLedger(ctx context.Context, path string) (*ledger, error) {
-	info, err := os.Stat(path)
+	data, info, err := ledgercsv.ReadSource(path)
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s 不是普通文件", path)
-	}
-	if info.Size() > maxInputBytes {
-		return nil, fmt.Errorf("文件超过 %d MiB 上限", maxInputBytes>>20)
-	}
-	data, err := os.ReadFile(path)
+	reader, err := ledgercsv.Reader(data)
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(data)) > maxInputBytes {
-		return nil, fmt.Errorf("文件超过 %d MiB 上限", maxInputBytes>>20)
-	}
-	sum := sha256.Sum256(data)
-	out := &ledger{
-		info:  InputInfo{Path: path, Bytes: int64(len(data)), SHA256: hex.EncodeToString(sum[:])},
-		byRef: make(map[string][]entry),
-	}
-	reader := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(data), "\ufeff")))
+	out := &ledger{info: info, byRef: make(map[string][]entry)}
 	header, err := reader.Read()
 	if err != nil {
 		if err == io.EOF {
@@ -284,7 +236,7 @@ func readLedger(ctx context.Context, path string) (*ledger, error) {
 		if ref == "" {
 			return nil, fmt.Errorf("第 %d 行 counterparty_ref 为空", rowNumber)
 		}
-		amount, err := parseAmount(record[columns["amount"]])
+		amount, err := ledgercsv.ParseAmount(record[columns["amount"]])
 		if err != nil {
 			return nil, fmt.Errorf("第 %d 行 amount：%w", rowNumber, err)
 		}
@@ -295,54 +247,6 @@ func readLedger(ctx context.Context, path string) (*ledger, error) {
 		return nil, fmt.Errorf("文件只有表头，没有数据行")
 	}
 	return out, nil
-}
-
-func parseAmount(value string) (int64, error) {
-	value = strings.TrimSpace(value)
-	if !amountPattern.MatchString(value) {
-		return 0, fmt.Errorf("金额 %q 不是有效十进制数（最多两位小数）", value)
-	}
-	negative := strings.HasPrefix(value, "-")
-	value = strings.TrimPrefix(strings.TrimPrefix(value, "-"), "+")
-	parts := strings.SplitN(value, ".", 2)
-	whole := strings.TrimLeft(parts[0], "0")
-	if whole == "" {
-		whole = "0"
-	}
-	if len(whole) > 15 {
-		return 0, fmt.Errorf("金额 %q 超出支持范围", value)
-	}
-	var wholeValue int64
-	for _, digit := range whole {
-		wholeValue = wholeValue*10 + int64(digit-'0')
-	}
-	cents := wholeValue * 100
-	if len(parts) == 2 {
-		fraction := parts[1]
-		if len(fraction) == 1 {
-			fraction += "0"
-		}
-		cents += int64(fraction[0]-'0')*10 + int64(fraction[1]-'0')
-	}
-	if negative {
-		cents = -cents
-	}
-	return cents, nil
-}
-
-func formatAmount(cents int64) string {
-	negative := cents < 0
-	var magnitude uint64
-	if negative {
-		magnitude = -uint64(cents)
-	} else {
-		magnitude = uint64(cents)
-	}
-	value := fmt.Sprintf("%d.%02d", magnitude/100, magnitude%100)
-	if negative {
-		return "-" + value
-	}
-	return value
 }
 
 // crossCheck matches records by counterparty_ref and checks for a zero sum only
@@ -398,98 +302,31 @@ func crossCheck(parent, sub *ledger) (*Result, []CrossDiff, error) {
 		}
 		diff := CrossDiff{CounterpartyRef: ref, Status: status}
 		if len(prows) > 0 {
-			diff.ParentAmount, diff.ParentRow = formatAmount(prows[0].Amount), prows[0].RowNumber
+			diff.ParentAmount, diff.ParentRow = ledgercsv.FormatAmount(prows[0].Amount), prows[0].RowNumber
 		}
 		if len(srows) > 0 {
-			diff.SubsidiaryAmount, diff.SubsidiaryRow = formatAmount(srows[0].Amount), srows[0].RowNumber
+			diff.SubsidiaryAmount, diff.SubsidiaryRow = ledgercsv.FormatAmount(srows[0].Amount), srows[0].RowNumber
 		}
 		if len(prows) == 1 && len(srows) == 1 {
-			diff.NetAmount = formatAmount(prows[0].Amount + srows[0].Amount)
+			diff.NetAmount = ledgercsv.FormatAmount(prows[0].Amount + srows[0].Amount)
 		}
 		differences = append(differences, diff)
 	}
-	preview := differences
-	if len(preview) > previewLimit {
-		preview = preview[:previewLimit]
+	result.Differences = differences
+	if len(differences) > ledgercsv.PreviewLimit {
+		result.Differences = slices.Clone(differences[:ledgercsv.PreviewLimit])
 		result.PreviewTruncated = true
 	}
-	if preview == nil {
-		preview = []CrossDiff{}
-	}
-	result.Differences = preview
 	return result, differences, nil
 }
 
-func writeOutputs(ctx context.Context, outputDir string, diffs []CrossDiff, result *Result) (Outputs, error) {
-	if err := os.MkdirAll(outputDir, 0o700); err != nil {
-		return Outputs{}, err
-	}
-	stamp := time.Now().Format("20060102-150405")
-	csvFile, err := os.CreateTemp(outputDir, "crosscheck-"+stamp+"-*.csv")
-	if err != nil {
-		return Outputs{}, err
-	}
-	csvPath := csvFile.Name()
-	jsonPath := ""
-	cleanup := func() {
-		_ = csvFile.Close()
-		_ = os.Remove(csvPath)
-		if jsonPath != "" {
-			_ = os.Remove(jsonPath)
-		}
-	}
-	writer := csv.NewWriter(csvFile)
-	_ = writer.Write([]string{"counterparty_ref", "status", "parent_amount", "subsidiary_amount", "net_amount", "parent_row", "subsidiary_row"})
-	for _, d := range diffs {
-		_ = writer.Write([]string{
-			csvCell(d.CounterpartyRef), d.Status, d.ParentAmount, d.SubsidiaryAmount, d.NetAmount,
+func writeOutputs(ctx context.Context, outputDir string, diffs []CrossDiff, result *Result) error {
+	header := []string{"counterparty_ref", "status", "parent_amount", "subsidiary_amount", "net_amount", "parent_row", "subsidiary_row"}
+	return result.Outputs.Write(ctx, outputDir, "crosscheck", result, header, len(diffs), func(i int) []string {
+		d := diffs[i]
+		return []string{
+			ledgercsv.Cell(d.CounterpartyRef), d.Status, d.ParentAmount, d.SubsidiaryAmount, d.NetAmount,
 			fmt.Sprint(d.ParentRow), fmt.Sprint(d.SubsidiaryRow),
-		})
-	}
-	writer.Flush()
-	if err := writer.Error(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if err := csvFile.Sync(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if err := csvFile.Close(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	jsonFile, err := os.CreateTemp(outputDir, "crosscheck-"+stamp+"-*.json")
-	if err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	jsonPath = jsonFile.Name()
-	result.Outputs = Outputs{CSVPath: csvPath, JSONPath: jsonPath}
-	jsonData, err := json.MarshalIndent(result, "", "  ")
-	if err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if _, err := jsonFile.Write(append(jsonData, '\n')); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if err := jsonFile.Sync(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if err := jsonFile.Close(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	return Outputs{CSVPath: csvPath, JSONPath: jsonPath}, nil
+		}
+	})
 }

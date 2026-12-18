@@ -10,15 +10,99 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"gleam/internal/tools/ledgercsv"
 )
 
 func TestFormatAmountAndDifferenceOverflow(t *testing.T) {
-	if got := formatAmount(math.MinInt64); got != "-92233720368547758.08" {
+	if got := ledgercsv.FormatAmount(math.MinInt64); got != "-92233720368547758.08" {
 		t.Fatalf("MinInt64 金额格式错误：%q", got)
 	}
 	_, _, err := compare(&ledger{total: math.MinInt64}, &ledger{total: math.MaxInt64})
 	if err == nil {
 		t.Fatal("差额溢出时应拒绝，而不是静默回绕")
+	}
+}
+
+func TestReconcileDifferenceAtCentLimits(t *testing.T) {
+	const header = "transaction_id,date,amount\n"
+	for _, tc := range []struct {
+		name, left, right string
+		want              int64
+		overflow          bool
+	}{
+		{"max", "-0.01", "233720368547758.06", math.MaxInt64, false},
+		{"maxPlusOne", "-0.01", "233720368547758.07", 0, true},
+		{"min", "0.01", "-233720368547758.07", math.MinInt64, false},
+		{"minMinusOne", "0.01", "-233720368547758.08", 0, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			sign := ""
+			if strings.HasPrefix(tc.right, "-") {
+				sign = "-"
+			}
+			var right strings.Builder
+			right.WriteString(header)
+			for i := range 92 {
+				fmt.Fprintf(&right, "A%d,2026-01-01,%s999999999999999.99\n", i, sign)
+			}
+			fmt.Fprintf(&right, "B,2026-01-01,%s0.92\nC,2026-01-01,%s\n", sign, tc.right)
+			tool := &reconcileTool{tools: New(root)}
+			out, err := tool.Execute(t.Context(), map[string]any{
+				"left_csv":  writeCSV(t, root, "left.csv", header+"A,2026-01-01,"+tc.left+"\n"),
+				"right_csv": writeCSV(t, root, "right.csv", right.String()), "output_dir": "out",
+			})
+			if tc.overflow {
+				if err == nil || !strings.Contains(err.Error(), "差额") {
+					t.Fatalf("expected difference overflow, got %v", err)
+				}
+				if _, err := os.Stat(filepath.Join(root, "out")); !os.IsNotExist(err) {
+					t.Fatal("overflow produced output")
+				}
+				return
+			}
+			if err != nil || out.(*Result).Totals.DifferenceCents != tc.want {
+				t.Fatalf("expected %d cents, err=%v", tc.want, err)
+			}
+		})
+	}
+}
+
+func TestReconcileInvalidCellsShowLocationWithoutValue(t *testing.T) {
+	for _, tc := range []struct{ field, date, amount, value, hint string }{
+		{"amount", "2026-01-01", "not-an-amount", "not-an-amount", "小数"},
+		{"amount", "2026-01-01", "1122334455667788", "1122334455667788", "范围"},
+		{"date", "not-a-date", "2.00", "not-a-date", "YYYY"},
+	} {
+		t.Run(tc.field, func(t *testing.T) {
+			root := t.TempDir()
+			const header = "transaction_id,date,amount\n"
+			left := writeCSV(t, root, "bank.csv", header+"a,2026-01-01,1.00\n")
+			right := writeCSV(t, root, "book.csv", header+"a,2026-01-01,1.00\nb,"+tc.date+","+tc.amount+"\n")
+			_, err := (&reconcileTool{tools: New(root)}).Execute(t.Context(), map[string]any{
+				"left_csv": left, "right_csv": right, "output_dir": "out",
+			})
+			if err == nil || strings.Contains(err.Error(), tc.value) {
+				t.Fatal("expected a validation error without the raw cell")
+			}
+			for _, part := range []string{"右侧", "第 3 行", tc.field, tc.hint} {
+				if !strings.Contains(err.Error(), part) {
+					t.Fatalf("validation error missing %q", part)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(root, "out")); !os.IsNotExist(err) {
+				t.Fatal("invalid rows must not create a report")
+			}
+		})
+	}
+}
+
+func TestReconcileInvalidUTF8(t *testing.T) {
+	root := t.TempDir()
+	path := writeCSV(t, root, "invalid.csv", "transaction_id,date,amount\n\xff,2026-01-01,1.00\n")
+	if _, err := readLedger(t.Context(), path); err == nil || !strings.Contains(err.Error(), "UTF-8") {
+		t.Fatalf("expected encoding error, got %v", err)
 	}
 }
 
@@ -208,8 +292,8 @@ func TestReconcileEscapesFormulaCells(t *testing.T) {
 	if err := writer.Write([]string{"transaction_id", "date", "amount"}); err != nil {
 		t.Fatal(err)
 	}
-	ids := []string{"=1+1", "+SUM(A1:A2)", "-1+2", "@SUM(A1:A2)", "A001"}
-	if got := csvCell(" \t=1+1"); got != "' \t=1+1" {
+	ids := []string{"=1+1", "+SUM(A1:A2)", "-1+2", "@SUM(A1:A2)", "+REF1", "'+REF1", "''+REF1", "'plain", "'=1+1", "'中文,编号", "A001"}
+	if got := ledgercsv.Cell(" \t=1+1"); got != "' \t=1+1" {
 		t.Fatalf("前导空白后的公式前缀也应转义：%q", got)
 	}
 	for _, id := range ids {
@@ -232,8 +316,14 @@ func TestReconcileEscapesFormulaCells(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if result.Counts.OnlyInLeft != len(ids) || len(rows) != len(ids)+2 {
+		t.Fatalf("lost distinct references: %+v", result.Counts)
+	}
 	got := make(map[string]bool, len(ids))
-	for _, row := range rows[1:] {
+	for i, row := range rows[1:] {
+		if got[row[0]] || ledgercsv.Reference(row[0]) != result.Differences[i].TransactionID || strings.ContainsAny(row[0][:1], "=+-@") {
+			t.Fatalf("unsafe or ambiguous identifier %q from %q", row[0], result.Differences[i].TransactionID)
+		}
 		got[row[0]] = true
 	}
 	for _, id := range ids {
@@ -346,7 +436,7 @@ func TestReconcileLimitsPreviewButWritesAllDifferences(t *testing.T) {
 	leftPath := writeCSV(t, root, "left.csv", left.String())
 	rightPath := writeCSV(t, root, "right.csv", right.String())
 	result := execute(t, root, leftPath, rightPath)
-	if len(result.Differences) != previewLimit || !result.PreviewTruncated || result.Counts.OnlyInLeft != 205 {
+	if len(result.Differences) != ledgercsv.PreviewLimit || !result.PreviewTruncated || result.Counts.OnlyInLeft != 205 {
 		t.Fatalf("预览截断不正确：%d %v %+v", len(result.Differences), result.PreviewTruncated, result.Counts)
 	}
 	data, err := os.ReadFile(result.Outputs.CSVPath)
