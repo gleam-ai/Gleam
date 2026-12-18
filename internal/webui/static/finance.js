@@ -128,9 +128,6 @@
       }
     });
 
-    window.addEventListener('gleam:approval', (event) =>
-      onApproval(event.detail),
-    );
     window.addEventListener('gleam:approval-resolved', (event) =>
       onApprovalResolved(event.detail),
     );
@@ -154,6 +151,8 @@
   async function refreshWorkspace() {
     const chip = byId('fin-ws-chip');
     const pathEl = byId('fin-ws-path');
+    state.workspace = '';
+    updateAvailability();
     try {
       const ws = await api('GET', '/api/workspace');
       state.workspace = (ws.workspace || '').trim();
@@ -413,6 +412,8 @@
     showApproval(false);
     updateAvailability();
 
+    const current = state.current;
+    current.recovery = setTimeout(recoverApproval, 800, current, 0);
     try {
       const res = await api(
         'POST',
@@ -455,6 +456,7 @@
           : PHASES[phase][2];
       renderProgress(phase, detail);
     } finally {
+      stopRecovery(current);
       if (state.current) state.current.active = false;
       updateAvailability();
       showApproval(false);
@@ -464,6 +466,7 @@
   function cancelCurrent() {
     const current = state.current;
     if (!current || !current.active) return;
+    stopRecovery(current);
     current.controller.abort();
     current.phase = 'cancelled';
     renderProgress('cancelled');
@@ -476,14 +479,90 @@
     byId('fin-progress-text').textContent = detail || preset[2];
   }
 
-  function onApproval(approval) {
+  // A direct call may reach the server before the event stream is connected.
+  // Recover the pending decision by request ID without resubmitting the tool.
+  function stopRecovery(current) {
+    clearTimeout(current.recovery);
+    current.lookup?.abort();
+    current.lookup = null;
+  }
+
+  function needsApprovalCheck(current) {
+    return (
+      state.current === current &&
+      current.active &&
+      current.phase === 'submitting' &&
+      !current.controller.signal.aborted
+    );
+  }
+
+  async function recoverApproval(current, attempt) {
+    if (!needsApprovalCheck(current) || current.lookup) return;
+    const lookup = new AbortController();
+    current.lookup = lookup;
+    const deadline = setTimeout(() => lookup.abort(), 2000);
+    try {
+      const { approvals } = await api('GET', '/api/approvals', undefined, {
+        signal: lookup.signal,
+      });
+      if (current.lookup !== lookup || !needsApprovalCheck(current)) return;
+      const pending = approvals?.find(
+        (ap) => ap.request_id === current.reqID && !ap.task_id,
+      );
+      if (!lookup.signal.aborted && pending && claimApproval(pending)) return;
+    } catch {
+      // A failed read says nothing about the original tool call.
+    } finally {
+      clearTimeout(deadline);
+      if (current.lookup === lookup) current.lookup = null;
+    }
+    if (!needsApprovalCheck(current)) return;
+    if (attempt < 2) {
+      current.recovery = setTimeout(
+        recoverApproval,
+        800 * (attempt + 1),
+        current,
+        attempt + 1,
+      );
+      return;
+    }
+    renderProgress(
+      'failed',
+      '未能获取审批状态。原请求仍在等待，请恢复连接后重新查询，或取消本次核对。',
+    );
+    const retry = el('button', 'btn btn-secondary', '重新查询审批');
+    retry.type = 'button';
+    retry.addEventListener(
+      'click',
+      () => {
+        if (!needsApprovalCheck(current)) return;
+        showApproval(false);
+        renderProgress('submitting', '正在重新查询原请求的审批状态…');
+        recoverApproval(current, 0);
+      },
+      { once: true },
+    );
+    byId('fin-approval').replaceChildren(retry);
+    showApproval(true);
+  }
+
+  function claimApproval(approval) {
     const current = state.current;
-    if (!current || !current.active || !approval) return;
-    if (!approval.request_id || approval.request_id !== current.reqID) return;
-    current.approvalID = approval.id || '';
+    if (
+      !current?.active ||
+      !approval?.id ||
+      approval.task_id ||
+      approval.request_id !== current.reqID
+    )
+      return false;
+    if (current.phase !== 'submitting' || current.controller.signal.aborted)
+      return true;
+    stopRecovery(current);
+    current.approvalID = approval.id;
     current.phase = 'waiting';
     renderProgress('waiting');
     renderApproval(approval);
+    return true;
   }
 
   function renderApproval(approval) {
@@ -535,8 +614,15 @@
           note: approved ? '在财务工作台批准' : '在财务工作台拒绝',
         },
       );
+      if (
+        state.current !== current ||
+        !current.active ||
+        current.controller.signal.aborted
+      )
+        return;
       showApproval(false);
       if (approved) {
+        current.phase = 'running';
         renderProgress('running', '已批准，本地核对执行中…');
       } else {
         current.phase = 'denied';
@@ -553,7 +639,13 @@
 
   function onApprovalResolved(info) {
     const current = state.current;
-    if (!current || !info || info.id !== current.approvalID) return;
+    if (
+      !current?.active ||
+      !info ||
+      info.id !== current.approvalID ||
+      current.controller.signal.aborted
+    )
+      return;
     showApproval(false);
     if (!current.resolving && current.phase === 'waiting') {
       renderProgress('running', '审批已处理，等待本地核对返回…');
@@ -632,7 +724,7 @@
       if (!info) continue;
       dl.appendChild(el('dt', null, label));
       const dd = el('dd');
-      dd.appendChild(el('code', 'finance-path', info.path || '—'));
+      dd.append(el('code', 'finance-path', info.path || '—'), ' · ');
       dd.appendChild(
         el(
           'span',
@@ -916,7 +1008,8 @@
         const raw = item[column.key];
         if (column.side) {
           const td = el('td', 'num');
-          if (raw) {
+          const row = Number(raw);
+          if (Number.isSafeInteger(row) && row >= 2 && String(row) === raw) {
             const link = el('button', 'finance-src-link', raw);
             link.type = 'button';
             link.title = `查看${SIDE_LABELS[column.side]}源文件第 ${raw} 行`;
@@ -1268,5 +1361,5 @@
     return Boolean(ws) && (p === ws || p.startsWith(ws + '/'));
   }
 
-  window.Finance = { mount };
+  window.Finance = { mount, claimApproval };
 })();

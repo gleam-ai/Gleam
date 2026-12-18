@@ -3,9 +3,9 @@ package webui
 import (
 	"bufio"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/csv"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"math"
@@ -22,14 +22,14 @@ import (
 
 	"gleam/internal/tools/accounting"
 	"gleam/internal/tools/finance"
+	"gleam/internal/tools/ledgercsv"
 	"gleam/internal/tools/toolutil"
 )
 
 const (
-	financeRunsMax        = 64
-	financePageDefault    = 20
-	financePageMax        = 100
-	financeSourceMaxBytes = 64 << 20
+	financeRunsMax     = 64
+	financePageDefault = 20
+	financePageMax     = 100
 )
 
 var financeRunIDPattern = regexp.MustCompile(`^[0-9a-f]{32}$`)
@@ -330,6 +330,9 @@ func (s *Server) handleFinanceRunDifferences(w http.ResponseWriter, r *http.Requ
 		if status != "" && cellAt(record, 1) != status {
 			continue
 		}
+		if len(record) != 0 {
+			record[0] = ledgercsv.Reference(record[0])
+		}
 		if query != "" && !strings.Contains(strings.ToLower(cellAt(record, 0)), query) {
 			continue
 		}
@@ -381,24 +384,20 @@ func (s *Server) handleFinanceRunSource(w http.ResponseWriter, r *http.Request) 
 		writeErr(w, 400, "row 必须是大于等于 2 的正整数")
 		return
 	}
-	info, err := os.Stat(input.Path)
-	if err != nil || !info.Mode().IsRegular() {
-		writeErr(w, 404, "源文件不存在或不可读")
-		return
-	}
-	if info.Size() > financeSourceMaxBytes {
-		writeErr(w, 413, "源文件超过 %d MiB 上限", financeSourceMaxBytes>>20)
-		return
-	}
 	if _, err := toolutil.ResolveInRoots(input.Path, run.Roots); err != nil {
 		writeErr(w, 403, "源文件不在允许的工作区范围")
 		return
 	}
-	sum, err := fileSHA256(input.Path)
-	if err != nil {
-		writeErr(w, 500, "无法校验源文件")
+	data, info, err := ledgercsv.ReadSource(input.Path)
+	if errors.Is(err, ledgercsv.ErrTooLarge) {
+		writeErr(w, 413, "%v", err)
 		return
 	}
+	if err != nil {
+		writeErr(w, 404, "源文件不存在或不可读，请核对文件后重试")
+		return
+	}
+	sum := info.SHA256
 	if !strings.EqualFold(sum, input.SHA256) {
 		writeJSON(w, 409, map[string]any{
 			"error": "源文件 SHA-256 已变化，拒绝返回可能错位的记录",
@@ -406,7 +405,7 @@ func (s *Server) handleFinanceRunSource(w http.ResponseWriter, r *http.Request) 
 		})
 		return
 	}
-	header, values, err := readCSVRecord(input.Path, row)
+	header, values, err := readCSVRecord(data, row)
 	if err != nil {
 		writeErr(w, 404, "%v", err)
 		return
@@ -439,26 +438,11 @@ func (run *financeRun) sideList() string {
 	return strings.Join(sides, "、")
 }
 
-func fileSHA256(path string) (string, error) {
-	file, err := os.Open(path)
-	if err != nil {
-		return "", err
-	}
-	defer file.Close()
-	hash := sha256.New()
-	if _, err := io.Copy(hash, file); err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(hash.Sum(nil)), nil
-}
-
-func readCSVRecord(path string, row int) (header, values []string, err error) {
-	file, err := os.Open(path)
+func readCSVRecord(data []byte, row int) (header, values []string, err error) {
+	reader, err := ledgercsv.Reader(data)
 	if err != nil {
 		return nil, nil, err
 	}
-	defer file.Close()
-	reader := csv.NewReader(bufio.NewReaderSize(file, 64<<10))
 	header, err = reader.Read()
 	if err != nil {
 		return nil, nil, fmt.Errorf("源文件为空或无法解析")
