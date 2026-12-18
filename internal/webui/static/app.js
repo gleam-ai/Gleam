@@ -5239,16 +5239,10 @@ function syncRuntimeState(s) {
   ComposerMeta.model(s);
 }
 
-const LLM_TEST_HINTS = {
-  auth: '鉴权失败（401/403）：检查 API Key 是否正确或已过期',
-  not_found: '找不到地址或模型（404）：核对 API 端点与模型名',
-  rate_limited: '被限流（429）：稍后再试',
-  provider: '厂商侧故障（5xx）：服务暂不可用，稍后再试',
-  api: 'API 返回错误',
-  timeout: '连接超时（15 秒）：检查网络或 API 端点',
-  network: '网络不通：检查端点地址、代理或防火墙',
-  config: '配置不完整：先选择厂商或填写模型名',
-};
+function modelProbeMessage(r) {
+  const message = i18nValue(r.message || '连接失败');
+  return r.http_status ? message + ' (HTTP ' + r.http_status + ')' : message;
+}
 
 async function testLLM() {
   const btn = $('#set-test-llm');
@@ -5272,12 +5266,12 @@ async function testLLM() {
     if (r.ok) {
       const lat = Number.isFinite(r.latency_ms) ? ` · ${r.latency_ms}ms` : '';
       out.textContent =
-        r.kind === 'mock' ? 'Mock 模型：未发起真实网络调用' : `连接成功${lat}`;
+        r.kind === 'mock'
+          ? 'Mock 模型：未发起真实网络调用'
+          : `${i18nValue('文本探测通过，工具能力未验证')}${lat}`;
       out.className = 'llm-test-result ok';
     } else {
-      out.textContent =
-        (LLM_TEST_HINTS[r.kind] || '连接失败') +
-        (r.message ? `（${r.message}）` : '');
+      out.textContent = modelProbeMessage(r);
       out.className = 'llm-test-result fail';
     }
   } catch (err) {
@@ -5326,9 +5320,7 @@ async function fetchModels() {
         out.className = 'llm-test-result ok';
       }
     } else if (out) {
-      out.textContent =
-        (LLM_TEST_HINTS[r.kind] || '获取失败') +
-        (r.message ? `（${r.message}）` : '');
+      out.textContent = modelProbeMessage(r);
       out.className = 'llm-test-result fail';
     }
   } catch (err) {
@@ -5987,11 +5979,7 @@ const ComposerMeta = (() => {
           'success',
         );
       } else {
-        toast(
-          (LLM_TEST_HINTS[r.kind] || '拉取失败') +
-            (r.message ? `（${r.message}）` : ''),
-          'error',
-        );
+        toast(modelProbeMessage(r), 'error');
       }
     } catch (err) {
       toast(`拉取失败：${err.message}`, 'error');
@@ -9547,21 +9535,13 @@ const Onboarding = (function () {
       });
       if (r.ok) {
         const lat = Number.isFinite(r.latency_ms) ? ` · ${r.latency_ms}ms` : '';
-        out.textContent = r.kind === 'mock' ? 'Mock 模型' : `连接成功${lat}`;
+        out.textContent =
+          r.kind === 'mock'
+            ? 'Mock 模型'
+            : `${i18nValue('文本探测通过，工具能力未验证')}${lat}`;
         out.className = 'onboarding-test-result ok';
       } else {
-        const hints = {
-          auth: 'Key 无效或已过期',
-          timeout: '连接超时',
-          network: '网络不通',
-          provider: '厂商服务异常',
-          api: '接口返回错误',
-          not_found: '接口不存在',
-          rate_limited: '请求过于频繁',
-          config: '配置有误',
-        };
-        out.textContent =
-          (hints[r.kind] || '连接失败') + (r.message ? `（${r.message}）` : '');
+        out.textContent = modelProbeMessage(r);
         out.className = 'onboarding-test-result fail';
       }
     } catch (err) {

@@ -244,6 +244,14 @@ func usageFromAnthropicBody(t *testing.T, body string) Usage {
 func captureUsage(t *testing.T, fn func()) Usage {
 	t.Helper()
 	var got Usage
+	usageMu.Lock()
+	previous := usageSinks
+	usageMu.Unlock()
+	defer func() {
+		usageMu.Lock()
+		usageSinks = previous
+		usageMu.Unlock()
+	}()
 	AddUsageHook(func(_, _ string, _ ChatRequest, _ string, u Usage) { got = u })
 	fn()
 	return got
