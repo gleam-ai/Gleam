@@ -330,6 +330,9 @@ func (s *Server) handleFinanceRunDifferences(w http.ResponseWriter, r *http.Requ
 		if status != "" && cellAt(record, 1) != status {
 			continue
 		}
+		if len(record) != 0 {
+			record[0] = ledgercsv.Reference(record[0])
+		}
 		if query != "" && !strings.Contains(strings.ToLower(cellAt(record, 0)), query) {
 			continue
 		}

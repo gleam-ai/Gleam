@@ -292,7 +292,7 @@ func TestReconcileEscapesFormulaCells(t *testing.T) {
 	if err := writer.Write([]string{"transaction_id", "date", "amount"}); err != nil {
 		t.Fatal(err)
 	}
-	ids := []string{"=1+1", "+SUM(A1:A2)", "-1+2", "@SUM(A1:A2)", "A001"}
+	ids := []string{"=1+1", "+SUM(A1:A2)", "-1+2", "@SUM(A1:A2)", "+REF1", "'+REF1", "''+REF1", "'plain", "'=1+1", "'中文,编号", "A001"}
 	if got := ledgercsv.Cell(" \t=1+1"); got != "' \t=1+1" {
 		t.Fatalf("前导空白后的公式前缀也应转义：%q", got)
 	}
@@ -316,8 +316,14 @@ func TestReconcileEscapesFormulaCells(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if result.Counts.OnlyInLeft != len(ids) || len(rows) != len(ids)+2 {
+		t.Fatalf("lost distinct references: %+v", result.Counts)
+	}
 	got := make(map[string]bool, len(ids))
-	for _, row := range rows[1:] {
+	for i, row := range rows[1:] {
+		if got[row[0]] || ledgercsv.Reference(row[0]) != result.Differences[i].TransactionID || strings.ContainsAny(row[0][:1], "=+-@") {
+			t.Fatalf("unsafe or ambiguous identifier %q from %q", row[0], result.Differences[i].TransactionID)
+		}
 		got[row[0]] = true
 	}
 	for _, id := range ids {

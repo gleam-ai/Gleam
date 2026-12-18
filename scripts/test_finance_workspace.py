@@ -19,16 +19,16 @@ from playwright.sync_api import expect, sync_playwright
 
 BANK = """\ufeff"交易流水号",日期,金额,备注
 A,2026/1/2,0.10,matched
-B,20260102,20.00,synthetic-source-only
-C,2026-01-04,-3.00,date
++REF1,20260102,20.00,synthetic-source-only
+'+REF1,2026-01-04,-3.00,date
 D,2026-01-05,7.00,bank
 F,2026-01-06,2.00,first
 F,2026-01-06,4.00,second
 """
 BOOK = """transaction_id,date,amount
 A,2026-01-02,0.10
-B,2026-01-02,20.01
-C,2026-01-03,-3.00
++REF1,2026-01-02,20.01
+'+REF1,2026-01-03,-3.00
 E,2026-01-05,8.00
 F,2026-01-06,6.00
 """
@@ -42,6 +42,7 @@ def exercise(root, base, output, drop_events):
     disconnected = []
     submissions = []
     missed_reads = []
+    held = []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
         page = browser.new_page(
@@ -65,10 +66,15 @@ def exercise(root, base, output, drop_events):
             elif (
                 drop_events
                 and submissions
-                and not missed_reads
                 and url.path == "/api/approvals"
+                and len(submissions) <= 2
+                and missed_reads.count(submissions[-1]) < 3
             ):
-                missed_reads.append(True)
+                request_id = submissions[-1]
+                missed_reads.append(request_id)
+                if missed_reads.count(request_id) == 1:
+                    held.append(route)
+                    return
                 route.abort()
             else:
                 route.continue_()
@@ -83,8 +89,33 @@ def exercise(root, base, output, drop_events):
         page.fill("#fin-rec-right", "book.csv")
         approve = page.locator("#fin-approval")
         phase = page.locator("#fin-progress-chip")
+        if drop_events:
+            with page.expect_request(
+                lambda r: urlsplit(r.url).path == "/api/approvals"
+            ):
+                page.click("#fin-run")
+            page.click("#fin-cancel")
+            expect(phase).to_have_text("已取消")
+            held[0].abort()
+            expect(approve).to_be_hidden()
+            assert len(submissions) == 1
         page.click("#fin-run")
+        if drop_events:
+            retry = approve.get_by_text("重新查询审批", exact=True)
+            expect(retry).to_be_visible(timeout=12000)
+            assert len(held) == 2 and len(missed_reads) == 4
+            assert len(submissions) == 2
+            expect(page.locator("#fin-run")).to_be_disabled()
+            delayed = held[1].fetch(timeout=5000)
+            assert any(
+                item["request_id"] == submissions[-1]
+                for item in delayed.json()["approvals"]
+            )
+            held[1].fulfill(response=delayed)
+            expect(retry).to_be_visible()
+            retry.click()
         expect(approve).to_be_visible()
+        expect(approve.get_by_text("批准并执行", exact=True)).to_have_count(1)
         expect(page.locator(".standalone-approval")).to_have_count(0)
         approve.get_by_text("拒绝", exact=True).click()
         expect(phase).to_have_text("已拒绝")
@@ -99,6 +130,13 @@ def exercise(root, base, output, drop_events):
         expect(rows).to_have_count(5)
         amount = rows.filter(has_text="金额不一致")
         expect(amount).to_contain_text("20.01")
+        expect(amount.locator("td").nth(1)).to_have_text("+REF1")
+        search = page.locator('#fin-result input[type="search"]')
+        search.fill("'+REF1")
+        expect(rows).to_have_count(1)
+        expect(rows.locator("td").nth(1)).to_have_text("'+REF1")
+        search.fill("")
+        expect(rows).to_have_count(5)
         if output:
             page.set_viewport_size({"width": 1440, "height": 1340})
             page.locator("#fin-result").screenshot(
@@ -112,20 +150,29 @@ def exercise(root, base, output, drop_events):
         expect(page.locator(".finance-source-target")).to_contain_text(
             "synthetic-source-only"
         )
+        expect(page.locator(".finance-source-target")).to_contain_text("+REF1")
         expect(page.locator(".finance-source-table")).to_contain_text(
             "交易流水号"
         )
         if output:
             page.screenshot(path=output / "finance-source.png")
-        assert len(submissions) == len(set(submissions)) == 2
+        assert (
+            len(submissions)
+            == len(set(submissions))
+            == (3 if drop_events else 2)
+        )
         assert bool(missed_reads) == bool(disconnected) == drop_events
         assert not other_requests and not errors, (other_requests, errors)
         expect(page.locator("#fin-result .finance-src-link")).to_have_text(
-            ["3", "3", "4", "4", "5", "5", "6", "6"]
+            ["4", "4", "3", "3", "5", "5", "6", "6"]
         )
         browser.close()
 
     data = json.loads((root / "saved.json").read_text(encoding="utf8"))
+    assert [d["transaction_id"] for d in data["differences_preview"][:2]] == [
+        "'+REF1",
+        "+REF1",
+    ]
     assert data["counts"] == dict(
         matched=1,
         amount_mismatch=1,
@@ -158,8 +205,8 @@ def exercise(root, base, output, drop_events):
         assert [
             (r["transaction_id"], r["status"]) for r in csv.DictReader(f)
         ] == [
-            ("B", "amount_mismatch"),
-            ("C", "date_mismatch"),
+            ("''+REF1", "date_mismatch"),
+            ("'+REF1", "amount_mismatch"),
             ("D", "only_in_left"),
             ("E", "only_in_right"),
             ("F", "duplicate_id"),
@@ -174,10 +221,13 @@ def exercise(root, base, output, drop_events):
         for x in entries
         if x["tool"] == "finance.reconcile_csv"
     ]
+    if drop_events:
+        assert (submissions[0], "cancelled") in decisions, decisions
+        decisions.remove((submissions[0], "cancelled"))
     assert decisions == [
-        (submissions[0], "denied"),
-        (submissions[1], "approved"),
-        (submissions[1], "completed"),
+        (submissions[-2], "denied"),
+        (submissions[-1], "approved"),
+        (submissions[-1], "completed"),
     ]
 
 
@@ -188,7 +238,7 @@ def main():
     parser.add_argument(
         "--drop-events",
         action="store_true",
-        help="Block the SSE connection during the test",
+        help="Interrupt approval lookups, cancel and retry without an SSE connection",
     )
     args = parser.parse_args()
     if args.output:

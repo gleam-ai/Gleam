@@ -120,9 +120,17 @@ func Cell(value string) string {
 		return value
 	}
 	switch trimmed[0] {
-	case '=', '+', '-', '@':
+	case '=', '+', '-', '@', '\'':
 		return "'" + value
 	default:
 		return value
 	}
+}
+
+// Reference reverses exactly one layer of Cell escaping on this run's report.
+func Reference(cell string) string {
+	if raw, ok := strings.CutPrefix(cell, "'"); ok && Cell(raw) == cell {
+		return raw
+	}
+	return cell
 }
