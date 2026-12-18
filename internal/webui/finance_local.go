@@ -17,7 +17,7 @@ import (
 	"gleam/pkg/types"
 )
 
-//go:embed finance_local/index.html finance_local/workspace.css finance_local/workspace.js
+//go:embed finance_local/index.html finance_local/workspace.css finance_local/workspace.js finance_local/review.html finance_local/review.css finance_local/review.js
 var localAssets embed.FS
 
 // LocalFinanceHandler serves only the isolated workspace. Do not mount the
@@ -26,17 +26,20 @@ func LocalFinanceHandler(addr string) http.Handler {
 	auth := &Server{BindAddr: addr, token: newToken()}
 	workspace := newLocalFinance()
 	mux := http.NewServeMux()
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		page, _ := localAssets.ReadFile("finance_local/index.html")
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		html := strings.Replace(string(page), "<!--session-->", auth.tokenMeta(r), 1)
-		html = strings.ReplaceAll(html, "__LIMIT__", strconv.Itoa(finance.LocalCSVLimit))
-		_, _ = io.WriteString(w, html)
-	})
-	for _, name := range []string{"workspace.css", "workspace.js"} {
+	for endpoint, name := range map[string]string{"GET /{$}": "index.html", "GET /review": "review.html"} {
+		mux.HandleFunc(endpoint, func(w http.ResponseWriter, r *http.Request) {
+			page, _ := localAssets.ReadFile("finance_local/" + name)
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+			html := strings.Replace(string(page), "<!--session-->", auth.tokenMeta(r), 1)
+			html = strings.ReplaceAll(html, "__LIMIT__", strconv.Itoa(finance.LocalCSVLimit))
+			html = strings.ReplaceAll(html, "__RECORDS__", strconv.Itoa(finance.ReviewRecordLimit))
+			_, _ = io.WriteString(w, html)
+		})
+	}
+	for _, name := range []string{"workspace.css", "workspace.js", "review.css", "review.js"} {
 		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, r *http.Request) {
 			asset, _ := localAssets.ReadFile("finance_local/" + name)
-			if name == "workspace.js" {
+			if strings.HasSuffix(name, ".js") {
 				w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			} else {
 				w.Header().Set("Content-Type", "text/css; charset=utf-8")
@@ -45,6 +48,7 @@ func LocalFinanceHandler(addr string) http.Handler {
 		})
 	}
 	mux.HandleFunc("POST /api/finance/local", workspace.run)
+	mux.HandleFunc("POST /api/finance/review", workspace.run)
 	guarded := auth.guard(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
@@ -82,9 +86,11 @@ func newLocalFinance() *localFinance {
 }
 
 type localFinanceRequest struct {
-	Bank    []byte `json:"bank"`
-	Book    []byte `json:"book"`
-	Confirm bool   `json:"confirm"`
+	Bank      []byte              `json:"bank"`
+	Book      []byte              `json:"book"`
+	Confirm   bool                `json:"confirm"`
+	CSVDigest string              `json:"csv_digest,omitempty"`
+	Plan      *finance.ReviewPlan `json:"plan,omitempty"`
 }
 
 type localFinanceReport struct {
@@ -110,7 +116,12 @@ func (s *localFinance) run(w http.ResponseWriter, r *http.Request) {
 	}
 	// Two base64-encoded inputs plus the small envelope. The payload cannot
 	// name a tool, directory, URL, other workspace or prior result.
-	r.Body = http.MaxBytesReader(w, r.Body, 3*finance.LocalCSVLimit)
+	limitBytes := int64(3 * finance.LocalCSVLimit)
+	isReview := r.URL.Path == "/api/finance/review"
+	if isReview {
+		limitBytes += 1 << 20
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, limitBytes)
 	var input localFinanceRequest
 	dec := json.NewDecoder(r.Body)
 	dec.DisallowUnknownFields()
@@ -122,6 +133,11 @@ func (s *localFinance) run(w http.ResponseWriter, r *http.Request) {
 		} else {
 			writeErr(w, http.StatusBadRequest, "请重新选择两份 CSV 文件")
 		}
+		return
+	}
+	if (!isReview && input.Plan != nil) || (input.CSVDigest != "" && (!isReview || input.Plan == nil)) {
+		record("denied", "invalid")
+		writeErr(w, http.StatusBadRequest, "请选择逐笔复核入口")
 		return
 	}
 	decision := s.gate.EvaluateStepIn(r.Context(), s.tool, nil, false)
@@ -141,7 +157,20 @@ func (s *localFinance) run(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	record("approved", "local")
-	result, err := finance.ReconcileBytes(r.Context(), input.Bank, input.Book)
+	var result *finance.Result
+	var review *finance.ReviewReport
+	var cols [][]string
+	var err error
+	switch {
+	case !isReview:
+		result, err = finance.ReconcileBytes(r.Context(), input.Bank, input.Book)
+	case input.Plan == nil:
+		cols, err = finance.ReviewHeaders(input.Bank, input.Book)
+	default:
+		var report finance.ReviewReport
+		report, err = finance.Review(r.Context(), input.Bank, input.Book, *input.Plan)
+		review = &report
+	}
 	if r.Context().Err() != nil {
 		record("completed", "cancelled")
 		return
@@ -151,8 +180,39 @@ func (s *localFinance) run(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusUnprocessableEntity, "%s", err)
 		return
 	}
+	if input.CSVDigest != "" {
+		if review == nil || input.CSVDigest != review.Digest {
+			record("completed", "failed")
+			writeErr(w, http.StatusConflict, "source_changed")
+			return
+		}
+		table, err := review.ReviewCSV(r.Context())
+		if err != nil {
+			record("completed", "failed")
+			writeErr(w, http.StatusInternalServerError, "csv_failed")
+			return
+		}
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		w.Header().Set("Content-Disposition", "attachment; filename=review.csv")
+		if _, err := io.WriteString(w, table); err != nil {
+			record("completed", "failed")
+			return
+		}
+		record("completed", "success")
+		return
+	}
 	record("completed", "success")
 	audit := s.gate.RecentAudit(2)
 	slices.Reverse(audit)
+	if isReview {
+		writeJSON(w, http.StatusOK, struct {
+			Workspace string                `json:"workspace"`
+			RunID     string                `json:"run_id"`
+			Columns   [][]string            `json:"columns,omitempty"`
+			Report    *finance.ReviewReport `json:"report,omitempty"`
+			Audit     []safety.AuditEntry   `json:"audit"`
+		}{s.id, id, cols, review, audit})
+		return
+	}
 	writeJSON(w, http.StatusOK, localFinanceReport{Workspace: s.id, RunID: id, Result: result, Audit: audit})
 }
