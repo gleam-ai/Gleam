@@ -36,7 +36,9 @@ def exercise(root, origin, output):
     bad.write_text(
         header + "ID,2026-01-01,LEDGER_CANARY,note\n", encoding="utf-8"
     )
-    originals = {file: file.read_bytes() for file in [bank, book, bad]}
+    copy = root / "renamed.csv"
+    copy.write_bytes(bank.read_bytes())
+    originals = {file: file.read_bytes() for file in [bank, book, bad, copy]}
     blocked, errors, requests = [], [], []
     with sync_playwright() as pw:
         browser = pw.chromium.launch(headless=True)
@@ -114,6 +116,25 @@ def exercise(root, origin, output):
             assert page.evaluate(
                 "document.documentElement.scrollWidth <= innerWidth"
             )
+        for identical in [bank, copy]:
+            page.set_input_files("#book", str(identical))
+            expect(page.locator("#confirm")).not_to_be_checked()
+            page.check("#confirm")
+            with page.expect_response("**/api/finance/local") as rejected:
+                page.click("#run")
+            assert rejected.value.status == 422
+            assert set(rejected.value.json()) == {"error"}
+            expect(page.locator("#status")).to_contain_text("文件内容完全相同")
+            expect(page.locator("#status")).to_contain_text("are identical")
+            expect(page.locator("#result")).to_be_hidden()
+            if output:
+                page.screenshot(path=output / "identical.png", full_page=True)
+            page.click("#previous")
+            expect(page.locator("#heading")).to_contain_text("上次核对结果")
+            expect(page.locator("#rows input").first).to_be_checked()
+            with page.expect_download() as prior:
+                page.click("#save")
+            assert json.loads(prior.value.path().read_bytes()) == data
         second = context.new_page()
         second.goto(origin + "/")
         assert marker not in second.locator("body").inner_text()
@@ -125,7 +146,7 @@ def exercise(root, origin, output):
         assert not page.locator("#receipt").inner_text()
         assert not page.evaluate("localStorage.length + sessionStorage.length")
         assert not page.evaluate("async () => (await caches.keys()).length")
-        assert not errors and not blocked and len(requests) == 2
+        assert not errors and not blocked and len(requests) == 4
         browser.close()
     assert all(f.read_bytes() == originals[f] for f in originals)
     assert set(root.iterdir()) == {*originals, root / "server.log"}
@@ -179,7 +200,7 @@ def main():
             for word in [b"CANARY", b"90071992547409", b"bank.csv", b"book.csv"]
         )
         print(
-            "PASS: isolated page, denial, recovery, inert document text, exact export, no browser egress or app state"
+            "PASS: identical files denied, prior progress retained, isolation, recovery, inert document text, exact export, no browser egress or app state"
         )
 
 

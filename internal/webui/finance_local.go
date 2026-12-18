@@ -1,6 +1,7 @@
 package webui
 
 import (
+	"crypto/sha256"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -132,6 +133,11 @@ func (s *localFinance) run(w http.ResponseWriter, r *http.Request) {
 	if len(input.Bank) > finance.LocalCSVLimit || len(input.Book) > finance.LocalCSVLimit {
 		record("denied", "size")
 		writeErr(w, http.StatusRequestEntityTooLarge, "每份文件最多 %d MiB", finance.LocalCSVLimit>>20)
+		return
+	}
+	if len(input.Bank) > 0 && len(input.Bank) == len(input.Book) && sha256.Sum256(input.Bank) == sha256.Sum256(input.Book) {
+		record("denied", "identical_sources")
+		writeErr(w, http.StatusUnprocessableEntity, "%s", finance.ErrIdenticalSources)
 		return
 	}
 	record("approved", "local")

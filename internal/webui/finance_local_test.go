@@ -55,6 +55,16 @@ func TestLocalFinanceIsolation(t *testing.T) {
 	}
 	token := match[1]
 	data := localPayload(t, true)
+	identical := []byte(localHeader + "CANARY,2026-01-02,1.00\n")
+	same, err := json.Marshal(localFinanceRequest{Confirm: true, Bank: identical, Book: bytes.Clone(identical)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	denied := localRequest(t, handler, "POST", route, token, same, nil)
+	var response map[string]any
+	if denied.Code != 422 || json.Unmarshal(denied.Body.Bytes(), &response) != nil || len(response) != 1 || response["error"] != finance.ErrIdenticalSources.Error() {
+		t.Fatalf("identical sources returned %d %v", denied.Code, response)
+	}
 	ok := localRequest(t, handler, "POST", route, token, data, nil)
 	var result localFinanceReport
 	if ok.Code != 200 || json.Unmarshal(ok.Body.Bytes(), &result) != nil || result.Result.Totals.DifferenceAmount != "-53.45" {
@@ -110,6 +120,17 @@ func TestLocalFinanceAuditAndRecovery(t *testing.T) {
 	}
 	ctx := context.Background()
 	data := localPayload(t, true)
+	raw := []byte(localHeader + "CANARY,2026-01-02,1.00\n")
+	same, err := json.Marshal(localFinanceRequest{Confirm: true, Bank: raw, Book: bytes.Clone(raw)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := run(ctx, same); w.Code != 422 {
+		t.Fatalf("unexpected status %d", w.Code)
+	}
+	if a := gate.RecentAudit(10); len(a) != 1 || a[0].Action != "denied" || a[0].Result != "identical_sources" {
+		t.Fatal("expected only a denial without a completion record")
+	}
 	gate.SetToolPermission(tool.Name(), types.PermissionForbidden)
 	if w := run(ctx, data); w.Code != 403 {
 		t.Fatal("blocked decision ignored")

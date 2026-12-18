@@ -18,6 +18,7 @@ const reviewed = new Map();
 function busy(value) {
   el('pair').querySelector('fieldset').disabled = value;
   el('run').disabled = value;
+  el('previous').disabled = value;
   el('clear').textContent = value ? '取消并清空' : '清空本页';
 }
 function reset() {
@@ -29,6 +30,7 @@ function reset() {
   report = undefined;
   exact = '';
   el('result').hidden = true;
+  el('previous').hidden = true;
   el('show').checked = false;
   el('confirm').checked = false;
   el('rows').replaceChildren();
@@ -49,8 +51,24 @@ function clear() {
   el('pair').reset();
 }
 el('clear').onclick = clear;
-el('bank').onchange = reset;
-el('book').onchange = reset;
+function changePair() {
+  el('result').hidden = true;
+  el('previous').hidden = !report;
+  el('status').textContent = '';
+  el('confirm').checked = false;
+  el('show').checked = false;
+  el('rows').replaceChildren();
+}
+el('bank').onchange = changePair;
+el('book').onchange = changePair;
+el('previous').onclick = () => {
+  if (!report || pending) return;
+  el('heading').textContent = '上次核对结果 / Previous result';
+  draw();
+  el('result').hidden = false;
+  el('previous').hidden = true;
+  el('heading').focus();
+};
 window.addEventListener('pagehide', clear);
 function readFile(file, signal) {
   return new Promise((resolve, reject) => {
@@ -65,7 +83,7 @@ el('pair').onsubmit = async (event) => {
   event.preventDefault();
   if (pending || !el('confirm').checked) return;
   const files = [el('bank').files[0], el('book').files[0]];
-  reset();
+  changePair();
   if (
     files.some(
       (f) =>
@@ -107,6 +125,10 @@ el('pair').onsubmit = async (event) => {
       el('status').textContent = data.error || '核对失败，请重试。';
       return;
     }
+    reviewed.clear();
+    offset = 0;
+    el('previous').hidden = true;
+    el('heading').textContent = '核对结果';
     exact = text;
     report = data;
     const result = data.result;
@@ -129,7 +151,7 @@ el('pair').onsubmit = async (event) => {
     el('status').textContent = '已完成，尚未保存报告。';
   } catch {
     if (!signal.aborted) {
-      reset();
+      changePair();
       el('status').textContent =
         '核对中断，请确认本机工作台仍在运行并重新核对。';
     }

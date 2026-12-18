@@ -27,6 +27,9 @@ func TestPrivateLedgerReport(t *testing.T) {
 	const header = "交易号,日期,金额\n"
 	bank := []byte("\ufeff" + header + "unique,2026-02-01,0.10\nonly,2026-02-01,0.20\n")
 	book := []byte(header + "unique,2026/2/1,0.10\n")
+	if r, err := ReconcileBytes(t.Context(), bank, append([]byte{}, bank...)); err != ErrIdenticalSources || r != nil {
+		t.Fatal("a copy was accepted as an independent ledger")
+	}
 	r, err := ReconcileBytes(context.Background(), bank, book)
 	if err != nil {
 		t.Fatal(err)

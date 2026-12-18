@@ -13,6 +13,8 @@ import (
 // LocalCSVLimit bounds each in-memory input of the isolated two-file workspace.
 const LocalCSVLimit = 2 << 20
 
+var ErrIdenticalSources = errors.New("银行流水与账簿的文件内容完全相同，未执行核对。请选择两份不同来源的文件。 The bank statement and ledger are identical. Select two distinct files to reconcile.")
+
 // ReconcileBytes runs the same column, money and matching rules as the file
 // tool. It has no path parameters and never opens files or writes reports.
 func ReconcileBytes(ctx context.Context, bank, book []byte) (*Result, error) {
@@ -29,6 +31,9 @@ func ReconcileBytes(ctx context.Context, bank, book []byte) (*Result, error) {
 			return nil, ctx.Err()
 		}
 		return nil, errors.New("无法读取账簿，请检查 UTF-8 编码、表头、流水号、日期与金额")
+	}
+	if left.info.SHA256 == right.info.SHA256 {
+		return nil, ErrIdenticalSources
 	}
 	result, all, err := compare(left, right)
 	if err != nil {
