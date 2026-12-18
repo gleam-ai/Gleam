@@ -48,28 +48,27 @@ func normalizeGoal(s string) string {
 
 func bigrams(s string) map[string]bool {
 	out := map[string]bool{}
-	var runes []rune
-	flushLatin := func(word string) {
-		if word != "" {
-			out[word] = true
-		}
-	}
+	var prev rune
 	var latin strings.Builder
-	for _, r := range s {
-		switch {
-		case isASCIILetterOrDigit(r):
-			latin.WriteRune(r)
-			runes = runes[:0]
-		default:
-			flushLatin(latin.String())
+	flush := func() {
+		if latin.Len() > 0 {
+			out[latin.String()] = true
 			latin.Reset()
-			runes = append(runes, r)
 		}
 	}
-	flushLatin(latin.String())
-	for i := 0; i+1 < len(runes); i++ {
-		out[string(runes[i:i+2])] = true
+	for _, r := range s {
+		if isASCIILetterOrDigit(r) {
+			latin.WriteRune(r)
+			prev = 0
+			continue
+		}
+		flush()
+		if prev != 0 {
+			out[string([]rune{prev, r})] = true
+		}
+		prev = r
 	}
+	flush()
 	return out
 }
 
