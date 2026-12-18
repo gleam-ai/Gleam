@@ -2,11 +2,13 @@ package conversation
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Full-text conversation search. Deliberately index-free: a single machine
@@ -21,7 +23,7 @@ type SearchHit struct {
 	Title           string    `json:"title"`
 	SpaceID         string    `json:"space_id,omitempty"`
 	UpdatedAt       time.Time `json:"updated_at"`
-	Count           int       `json:"count"`            // total hits across the whole conversation
+	Count           int       `json:"count"`            // weighted hits, with title occurrences counted twice
 	MatchedMessages []int     `json:"matched_messages"` // indexes of matching messages (0-based)
 	Excerpts        []string  `json:"excerpts"`         // context excerpts, at most 3
 }
@@ -60,6 +62,7 @@ func (s *Store) Search(query string, limit int) ([]SearchHit, error) {
 	if err != nil {
 		return nil, fmt.Errorf("读取会话目录失败: %w", err)
 	}
+	skipped := 0
 	hits := make([]SearchHit, 0, 8)
 	for _, e := range entries {
 		if e.IsDir() || filepath.Ext(e.Name()) != ".json" {
@@ -67,7 +70,8 @@ func (s *Store) Search(query string, limit int) ([]SearchHit, error) {
 		}
 		c, err := s.readLocked(filepath.Join(s.dir, e.Name()))
 		if err != nil {
-			continue // one corrupt file must not block the whole search
+			skipped++
+			continue
 		}
 		hit, ok := matchConversation(c, terms)
 		if !ok {
@@ -78,6 +82,9 @@ func (s *Store) Search(query string, limit int) ([]SearchHit, error) {
 			hit.SpaceID = DefaultSpaceID
 		}
 		hits = append(hits, hit)
+	}
+	if skipped > 0 {
+		slog.Warn("conversation.search.skip", "unreadable", skipped)
 	}
 	sort.Slice(hits, func(i, j int) bool {
 		if hits[i].Count != hits[j].Count {
@@ -94,114 +101,108 @@ func (s *Store) Search(query string, limit int) ([]SearchHit, error) {
 	return hits, nil
 }
 
-// matchConversation scores one conversation; ok=false means not every term
-// matched. The AND gate is decided on the merged corpus of title + all
-// messages first -- scoring per source would let a conversation whose title
-// contains term A (with body mentioning only A) slip through, quietly
-// turning AND into OR.
+// A term may occur anywhere in the conversation, including a different
+// message from the other terms. Only the title gets double weight.
 func matchConversation(c *Conversation, terms []string) (SearchHit, bool) {
-	corpus := strings.ToLower(c.Title)
-	for _, m := range c.Messages {
-		corpus += "\n" + strings.ToLower(m.Content)
-	}
-	for _, t := range terms {
-		if !strings.Contains(corpus, t) {
-			return SearchHit{}, false
+	ascii := true
+	for _, term := range terms {
+		if len(term) != utf8.RuneCountInString(term) {
+			ascii = false
+			break
 		}
+	}
+	seen := make([]bool, len(terms))
+	score := func(lower string) int {
+		total := 0
+		for i, term := range terms {
+			if n := strings.Count(lower, term); n > 0 {
+				seen[i] = true
+				total += n
+			}
+		}
+		return total
 	}
 
 	hit := SearchHit{ID: c.ID, Title: c.Title, UpdatedAt: c.UpdatedAt}
-	titleLower := strings.ToLower(c.Title)
-	// Title hits also count toward the score: the title is the strongest
-	// signal, so it counts double.
-	titleHits := 0
-	for _, t := range terms {
-		if strings.Contains(titleLower, t) {
-			titleHits += strings.Count(titleLower, t)
-		}
-	}
-	if titleHits > 0 {
-		hit.Count += 2 * titleHits
+	if n := score(strings.ToLower(c.Title)); n > 0 {
+		hit.Count = 2 * n
 		hit.Excerpts = append(hit.Excerpts, "标题："+c.Title)
 	}
 	for i, m := range c.Messages {
-		lower := strings.ToLower(m.Content)
-		matched := true
-		n := 0
-		for _, t := range terms {
-			if !strings.Contains(lower, t) {
-				matched = false
-				break
-			}
-			n += strings.Count(lower, t)
-		}
-		if !matched {
+		lower := lowerForSearch(m.Content, ascii)
+		n := score(lower)
+		if n == 0 {
 			continue
 		}
 		hit.Count += n
 		hit.MatchedMessages = append(hit.MatchedMessages, i)
 		if len(hit.Excerpts) < maxExcerpts {
 			hit.Excerpts = append(hit.Excerpts,
-				fmt.Sprintf("消息#%d（%s）：%s", i, m.Role, excerpt(m.Content, terms)))
+				fmt.Sprintf("消息#%d（%s）：%s", i, m.Role, excerpt(m.Content, lower, terms)))
 		}
 	}
-	if len(hit.MatchedMessages) == 0 && titleHits == 0 {
-		return SearchHit{}, false
-	}
-	return hit, true
-}
-
-// excerpt takes a window around the first matched term instead of dumping
-// the whole message. The window is always cut on runes: cutting on bytes
-// shreds multi-byte characters into mojibake.
-func excerpt(content string, terms []string) string {
-	lr := []rune(strings.ToLower(content))
-	best := -1
-	for _, t := range terms {
-		if i := indexOfRune(lr, []rune(t)); i >= 0 && (best < 0 || i < best) {
-			best = i
+	for _, found := range seen {
+		if !found {
+			return SearchHit{}, false
 		}
 	}
-	if best < 0 {
-		return truncate(stripNewlines(content), 2*excerptRadius)
-	}
-	start := best - excerptRadius
-	if start < 0 {
-		start = 0
-	}
-	end := best + excerptRadius
-	if end > len(lr) {
-		end = len(lr)
-	}
-	out := lr[start:end]
-	if start > 0 {
-		out = append([]rune("…"), out...)
-	}
-	if end < len(lr) {
-		out = append(out, '…')
-	}
-	return strings.TrimSpace(stripNewlines(string(out)))
+	return hit, hit.Count > 0
 }
 
-// indexOfRune returns the rune index of the first occurrence of needle in
-// haystack, or -1. A plain implementation is enough here: it only runs on
-// the small texts of matched excerpts.
-func indexOfRune(haystack, needle []rune) int {
-	n := len(needle)
-	if n == 0 {
-		return 0
+// Only U+0130 and U+212A lowercase from non-ASCII to ASCII. For ASCII queries the
+// rest of a UTF-8 message can stay untouched, including its byte offsets.
+func lowerForSearch(s string, ascii bool) string {
+	if !ascii || strings.Contains(s, "İ") || strings.Contains(s, "K") {
+		return strings.ToLower(s)
 	}
-	for i := 0; i+n <= len(haystack); i++ {
-		match := true
-		for j := 0; j < n; j++ {
-			if haystack[i+j] != needle[j] {
-				match = false
-				break
+	var buf strings.Builder
+	start := 0
+	for i := 0; i < len(s); i++ {
+		if c := s[i]; c >= 'A' && c <= 'Z' {
+			if start == 0 {
+				buf.Grow(len(s))
 			}
-		}
-		if match {
-			return i
+			buf.WriteString(s[start:i])
+			buf.WriteByte(c + 'a' - 'A')
+			start = i + 1
 		}
 	}
-	return -1
+	if start == 0 {
+		return s
+	}
+	buf.WriteString(s[start:])
+	return buf.String()
+}
+
+func excerpt(content, lower string, terms []string) string {
+	best := len(lower)
+	for _, term := range terms {
+		if i := strings.Index(lower, term); i >= 0 {
+			best = min(best, i)
+		}
+	}
+	// Case folding may change the byte offset but preserves the rune count.
+	center := utf8.RuneCountInString(lower[:best])
+	// Walk only as far as the right edge. A message can be much larger
+	// than the returned window.
+	start, end := 0, len(content)
+	pos := 0
+	for offset := range content {
+		if pos == center-excerptRadius {
+			start = offset
+		}
+		if pos == center+excerptRadius {
+			end = offset
+			break
+		}
+		pos++
+	}
+	out := content[start:end]
+	if start > 0 {
+		out = "…" + out
+	}
+	if end < len(content) {
+		out += "…"
+	}
+	return strings.TrimSpace(stripNewlines(out))
 }

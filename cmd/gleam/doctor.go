@@ -1,14 +1,17 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
+	"os/signal"
 	"strings"
 
 	"gleam/internal/agent"
 	"gleam/internal/harness/growth"
+	"gleam/internal/llm"
 )
 
 func cmdDoctor(args []string) error {
@@ -18,6 +21,7 @@ func cmdDoctor(args []string) error {
 	dataDir := fs.String("data-dir", "", "数据目录")
 	mockLLM := fs.Bool("mock-llm", false, "使用 Mock 模型")
 	mockScript := fs.String("mock-script", "", "Mock 响应脚本 JSON 路径")
+	checkTools := fs.Bool("check-model-tools", false, "只验证默认模型的两轮原生工具调用，最多 3 次计费请求，仅使用虚构数据")
 	asJSON := fs.Bool("json", false, "输出结构化 JSON 报告")
 	strict := fs.Bool("strict", false, "存在不合格项时以非零退出（供 CI/上线前门禁使用）")
 	flagArgs, positionals := splitFlagArgs(args, fs)
@@ -28,11 +32,34 @@ func cmdDoctor(args []string) error {
 		return fmt.Errorf("doctor 不接受位置参数 %q", positionals[0])
 	}
 
-	rt, err := buildRuntime(*configPath, *workspace, *dataDir, *mockLLM, *mockScript, newConsoleNotifier())
+	rt, err := buildRuntime(*configPath, *workspace, *dataDir, *mockLLM, *mockScript, newConsoleNotifier(), func(rc *runtimeConfig) { rc.diagnosticOnly = *checkTools })
 	if err != nil {
 		return err
 	}
 	defer rt.cleanup()
+
+	if *checkTools {
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer cancel()
+		out := llm.CheckModelTools(ctx, rt.agent.PrimaryLLM())
+		if *asJSON {
+			if err := json.NewEncoder(os.Stdout).Encode(out); err != nil {
+				return err
+			}
+		} else {
+			fmt.Printf("原生工具诊断 %s · 请求 %d 次 · 已验证调用 %d 次\n", out.Protocol, out.Requests, out.Calls)
+			if out.UsageReports != 0 {
+				fmt.Printf("已报告用量的请求 %d/%d · 输入 %d · 输出 %d token\n", out.UsageReports, out.Requests, out.InputTokens, out.OutputTokens)
+			}
+		}
+		if !out.OK {
+			return fmt.Errorf("原生工具诊断未通过（%s）：%s", out.Kind, out.Message)
+		}
+		if !*asJSON {
+			fmt.Println(out.Message)
+		}
+		return nil
+	}
 
 	rep := rt.agent.Readiness()
 	if *asJSON {

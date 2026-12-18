@@ -49,29 +49,25 @@
     openai_responses: 'Responses',
     anthropic: 'Messages',
   };
-  const TEST_HINTS = {
-    auth: '鉴权失败：API Key 不正确或已过期',
-    not_found: '找不到地址或模型：核对 Base URL 与 Model ID',
-    rate_limited: '被限流（429），稍后再试',
-    provider: '厂商服务暂不可用（5xx）',
-    api: '接口返回错误',
-    timeout: '连接超时（15 秒）：检查网络或 Base URL',
-    network: '网络不通：检查 Base URL、代理或防火墙',
-    config: '配置不完整',
-  };
-
-  // The backend's error text is the only place the vendor says what it did not
-  // like ("model not exist", quota, ...). Dropping it left the user with a
-  // generic "API error" and no clue which part was wrong.
-  function providerDetail(message) {
-    let text = String(message || '').trim();
-    if (!text) return '';
-    text = text
-      .replace(/^llm:\s*/i, '')
-      .replace(/^HTTP \d{3}:\s*/i, '')
-      .replace(/\s+/g, ' ')
-      .trim();
-    return text.length > 240 ? text.slice(0, 240) + '…' : text;
+  function isLocalEndpoint(base) {
+    try {
+      const url = new URL(base);
+      return (
+        ['http:', 'https:'].includes(url.protocol) &&
+        ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname) &&
+        !url.username &&
+        !url.password
+      );
+    } catch {
+      return false;
+    }
+  }
+  function inputHint(protocol) {
+    if (protocol === 'openai_chat') return '可发送文本和图片，需模型支持图片';
+    if (protocol === 'openai_responses' || protocol === 'anthropic') {
+      return 'Gleam 当前仅支持文本输入';
+    }
+    return '此接口的输入能力待确认';
   }
 
   function modelListBrief(ids) {
@@ -133,13 +129,19 @@
       const plan =
         (p.plans || []).find((x) => x.kind === entry.plan) ||
         (p.plans || [])[0];
-      return { name: p.name, sub: plan ? plan.label : '', id: p.id };
+      return {
+        name: p.name,
+        sub: plan ? plan.label : '',
+        id: p.id,
+        protocol: entry.protocol || plan?.protocol || 'openai_chat',
+      };
     }
     const proto = entry.protocol || 'openai_chat';
     return {
       name:
         proto === 'anthropic' ? 'Anthropic Compatible' : 'OpenAI Compatible',
       sub: (PROTO_LABEL[proto] || proto) + ' API',
+      protocol: proto,
       id: proto === 'anthropic' ? 'custom-anthropic' : 'custom-openai',
     };
   }
@@ -194,7 +196,12 @@
     } else {
       const cards = models.map((m) => {
         const d = describeEntry(m, provs);
-        const keyState = m.api_key_set ? '密钥已设置' : '未设置密钥';
+        const local = !m.provider_id && isLocalEndpoint(m.base_url);
+        const keyState = m.api_key_set
+          ? '密钥已设置'
+          : local
+            ? '本机地址，未配置密钥'
+            : '未设置密钥';
         const isActive = activeModel && activeModel.id === m.id;
         const badges = [];
         if (isActive) badges.push(badge('使用中', 'accent'));
@@ -277,11 +284,12 @@
             ),
             h(
               'small',
-              { class: m.api_key_set ? 's2-ok' : 's2-warn' },
+              { class: m.api_key_set ? 's2-ok' : local ? '' : 's2-warn' },
               hostOf(m.base_url),
               ' · ',
               keyState,
             ),
+            h('small', { text: inputHint(d.protocol) }),
           ),
           actions,
         );
@@ -364,6 +372,21 @@
       'aria-live': 'polite',
       hidden: true,
     });
+    const capabilities = h('div', {
+      id: 's2-dlg-capabilities',
+      class: 's2-field-hint',
+      'aria-live': 'polite',
+    });
+    function describeInputs() {
+      const protocol = target().protocol;
+      capabilities.replaceChildren(
+        PROTO_LABEL[protocol] || protocol,
+        ' · ',
+        inputHint(protocol),
+        ' · ',
+        '校验只检查文本回复，不测试流式输出或工具调用。',
+      );
+    }
     const submit = h(
       'button',
       { type: 'button', class: 'btn btn-primary btn-sm' },
@@ -459,7 +482,7 @@
               if (id !== st.prov) {
                 st.prov = id;
                 st.plan = '';
-                endpointDirty = true;
+                changeEndpoint();
                 manual = false;
                 query = '';
                 touch();
@@ -579,16 +602,18 @@
         }),
       );
     }
+    let keyInput;
     function keyField() {
       const i = input(
         's2-dlg-key',
         st.key,
-        st.keySet ? '已设置，留空表示不修改' : '请输入 API Key',
+        keyHint(),
         (v) => {
           st.key = v;
         },
         'password',
       );
+      keyInput = i;
       const eye = h('button', {
         type: 'button',
         class: 's2-eye',
@@ -683,8 +708,7 @@
         'aria-label': '模型',
       });
 
-      const host = () => hostOf(target().base_url || '');
-      const cached = () => catGet(host());
+      const cached = () => catGet(catalogScope());
       const builtin = () => {
         const p = curProv();
         return !isCustom() && p && Array.isArray(p.models) ? p.models : [];
@@ -702,7 +726,7 @@
             out.push(id);
           }
         };
-        if (fetchedHost === host()) fetched.forEach(push);
+        if (fetchedHost === catalogScope()) fetched.forEach(push);
         const c = cached();
         if (c) c.ids.forEach(push);
         builtin().forEach(push);
@@ -802,8 +826,8 @@
         const c = cached();
         srcNote.textContent = !ids.length
           ? '没有可用的模型列表，请手动填写模型 ID'
-          : fetchedHost === host() && fetched.length
-            ? `已从厂商接口拉到 ${fetched.length} 个模型（${fetchedHost}），下拉已更新`
+          : fetchedHost === catalogScope() && fetched.length
+            ? `已从厂商接口拉到 ${fetched.length} 个模型（${hostOf(target().base_url)}），下拉已更新`
             : c
               ? `内置兜底 ＋ 上次拉取（${ago(c.at)}）`
               : '内置兜底（点「拉取可用模型」可拿到该厂商的完整列表）';
@@ -874,7 +898,7 @@
         '拉取可用模型',
       );
       fetchBtn.addEventListener('click', async () => {
-        const hasKey = st.key.trim() || st.keySet;
+        const hasKey = st.key.trim() || st.keySet || keyOptional();
         if (!hasKey) {
           showResult('fail', '请先填写 API Key 再拉取模型列表');
           return;
@@ -885,13 +909,13 @@
         // provider while the request is in flight, and the reply belongs to the
         // host that was asked, not to whatever the form says afterwards.
         const reqTarget = target();
-        const cacheKey = host();
+        const cacheKey = catalogScope();
         try {
           const r = await api('POST', '/api/llm/models', reqTarget);
           if (r.ok && Array.isArray(r.models) && r.models.length) {
             const ids = r.models.map((m) => m.id);
             catPut(cacheKey, ids);
-            const applied = host() === cacheKey;
+            const applied = catalogScope() === cacheKey;
             if (applied) {
               fetched = ids;
               fetchedHost = cacheKey;
@@ -905,6 +929,7 @@
                 custom.value = ids[0];
               }
               paintModel();
+              validate();
             }
             const brief = modelListBrief(ids);
             const missing =
@@ -915,16 +940,14 @@
               applied && !missing ? 'ok' : 'fail',
               applied
                 ? `已从厂商接口拉到 ${ids.length} 个模型：${brief}。下拉已更新。${missing}`
-                : `已从厂商接口拉到 ${ids.length} 个模型：${brief}。\n当前供应商已切换，这份列表只缓存给 ${cacheKey}。`,
+                : `已从厂商接口拉到 ${ids.length} 个模型：${brief}。\n当前供应商已切换，这份列表只缓存给 ${hostOf(reqTarget.base_url)}。`,
             );
           } else {
-            const detail = providerDetail(r.message);
             showResult(
               'fail',
-              (TEST_HINTS[r.kind] || '拉取失败') +
-                `${r.http_status ? `（HTTP ${r.http_status}）` : ''}` +
-                (detail ? `\n${detail}` : '') +
-                '\n这个入口可能不提供模型列表，从下拉里选或手填即可。',
+              r.ok
+                ? '接口没有返回可用模型，请手动填写模型 ID'
+                : modelProbeMessage(r),
             );
           }
         } catch (err) {
@@ -1012,8 +1035,43 @@
       }
       return b;
     }
+    function catalogScope() {
+      const t = target();
+      try {
+        const url = new URL(t.base_url);
+        return [
+          url.origin,
+          url.pathname,
+          t.provider_id,
+          t.plan,
+          t.protocol,
+        ].join('|');
+      } catch {
+        return '';
+      }
+    }
+    function keyOptional() {
+      return isCustom() && isLocalEndpoint(st.base);
+    }
+    function keyHint() {
+      if (st.keySet) return '已设置，留空表示不修改';
+      return keyOptional() ? '本机服务可留空' : '请输入 API Key';
+    }
+    function changeEndpoint() {
+      endpointDirty = true;
+      st.key = '';
+      st.keySet = false;
+      fetchedHost = '';
+      fetched = [];
+      result.hidden = true;
+      if (keyInput) {
+        keyInput.value = '';
+        keyInput.placeholder = keyHint();
+      }
+      validate();
+    }
     function validate() {
-      const needKey = !st.keySet && !st.key.trim();
+      const needKey = !keyOptional() && !st.keySet && !st.key.trim();
       const ok =
         !!st.displayName.trim() &&
         (isCustom() ? !!st.base.trim() : true) &&
@@ -1048,6 +1106,8 @@
             'API 类型',
             sel('s2-dlg-type', c.types, st.apiType, (v) => {
               st.apiType = v;
+              changeEndpoint();
+              describeInputs();
             }),
           ),
         );
@@ -1056,6 +1116,7 @@
             '接口地址（Base URL）',
             input('s2-dlg-base', st.base, c.base, (v) => {
               st.base = v;
+              changeEndpoint();
             }),
           ),
         );
@@ -1071,7 +1132,7 @@
               st.plan,
               (v) => {
                 st.plan = v;
-                endpointDirty = true;
+                changeEndpoint();
                 manual = false;
                 query = '';
                 const pl = curPlan();
@@ -1084,7 +1145,8 @@
           ),
         );
       }
-      kids.push(nameField(), modelField(), keyField());
+      describeInputs();
+      kids.push(capabilities, nameField(), modelField(), keyField());
       kids.push(defaultToggle(), fastToggle());
       body.replaceChildren(...kids);
       validate();
@@ -1097,14 +1159,10 @@
       try {
         showResult('pending', `正在校验 ${t.model}（一次真实的最小请求）…`);
         const r = await api('POST', '/api/llm/test', t);
-        if (!r.ok) {
-          const lines = [
-            `${t.model}：${TEST_HINTS[r.kind] || '校验失败'}${r.http_status ? `（HTTP ${r.http_status}）` : ''}`,
-          ];
-          const detail = providerDetail(r.message);
-          if (detail) lines.push(detail);
+        if (!r.ok || r.kind === 'mock') {
+          const lines = [modelProbeMessage(r)];
           if (
-            fetchedHost === host() &&
+            fetchedHost === catalogScope() &&
             fetched.length &&
             !fetched.includes(t.model)
           ) {
