@@ -546,10 +546,7 @@ func modelEntryFromMap(m map[string]any) (config.ModelEntry, error) {
 	if strings.TrimSpace(e.BaseURL) == "" && llm.FindProvider(e.ProviderID) == nil {
 		return e, fmt.Errorf("接口地址不能为空：选择厂商预设或手动填写 Base URL")
 	}
-	if e.Protocol != "" && !llm.ValidProtocol(e.Protocol) {
-		return e, fmt.Errorf("不支持的 API 类型 %q", e.Protocol)
-	}
-	return e, nil
+	return e, llm.ValidateTarget(e.ProviderID, e.Plan, e.BaseURL, e.Protocol)
 }
 
 func modelIndex(cfg *config.Config, id string) int {
@@ -719,8 +716,10 @@ func (a *Agent) ModelUpdate(id string, raw map[string]any) (map[string]any, erro
 		if idx < 0 {
 			return fmt.Errorf("模型 %q 不存在", id)
 		}
-		if _, hasKey := raw["api_key"]; !hasKey {
-			entry.APIKey = cfg.LLM.Models[idx].APIKey
+		old := cfg.LLM.Models[idx]
+		if _, hasKey := raw["api_key"]; !hasKey && old.ProviderID == entry.ProviderID &&
+			old.Plan == entry.Plan && old.Protocol == entry.Protocol && old.BaseURL == entry.BaseURL {
+			entry.APIKey = old.APIKey
 		}
 		if err := a.bindModelKey(cfg, &entry); err != nil {
 			return err
@@ -861,12 +860,7 @@ func (a *Agent) applyModelEntry(cfg *config.Config, entry config.ModelEntry) err
 	cfg.LLM.Protocol = protocol
 	cfg.LLM.APIKey = key
 	cfg.LLM.APIKeyScope = llm.KeyScope(baseURL)
-	if entry.ProviderID != "" {
-		cfg.LLM.ProviderID = entry.ProviderID
-	}
-	if entry.Plan != "" {
-		cfg.LLM.Plan = entry.Plan
-	}
+	cfg.LLM.ProviderID, cfg.LLM.Plan = entry.ProviderID, entry.Plan
 	return nil
 }
 
@@ -1051,18 +1045,23 @@ func (a *Agent) ApplySettings(patch map[string]any) (map[string]any, error) {
 			sub("llm")["protocol"] = v
 		} else if v, ok := lm["protocol"].(string); ok && strings.TrimSpace(v) == "" {
 			sub("llm")["protocol"] = ""
+		} else if _, ok := lm["protocol"]; ok {
+			return a.SettingsView(), fmt.Errorf("不支持的 API 类型，请检查协议")
 		}
 		if v, ok := lm["provider_id"].(string); ok {
 			v = strings.TrimSpace(v)
-			if v == "" || llm.FindProvider(v) != nil {
-				sub("llm")["provider_id"] = v
+			if v != "" && llm.FindProvider(v) == nil {
+				return a.SettingsView(), fmt.Errorf("未知厂商，请选择预设或使用自定义接口")
 			}
+			sub("llm")["provider_id"] = v
 		}
 		if v, ok := lm["plan"].(string); ok {
 			v = strings.TrimSpace(v)
 			switch v {
 			case "", llm.PlanToken, llm.PlanCoding, llm.PlanAgent:
 				sub("llm")["plan"] = v
+			default:
+				return a.SettingsView(), fmt.Errorf("未知套餐，请重新选择")
 			}
 		}
 		if v, ok := lm["base_url"].(string); ok {
@@ -1170,7 +1169,11 @@ func (a *Agent) ApplySettings(patch map[string]any) (map[string]any, error) {
 
 	var targetBase, targetModel, targetProtocol string
 	if lm, ok := sanitized["llm"].(map[string]any); ok {
-		targetBase, targetModel, targetProtocol, _ = a.llmFormTarget(a.Config(), lm)
+		var err error
+		targetBase, targetModel, targetProtocol, _, err = a.llmFormTarget(a.Config(), lm)
+		if err != nil {
+			return a.SettingsView(), err
+		}
 		if a.Config().LLM.Provider != "mock" && strings.TrimSpace(targetModel) == "" {
 			return a.SettingsView(), fmt.Errorf("模型 ID 不能为空：选择厂商后请填写要使用的模型")
 		}
@@ -1186,7 +1189,11 @@ func (a *Agent) ApplySettings(patch map[string]any) (map[string]any, error) {
 		if lm, ok := sanitized["llm"].(map[string]any); ok {
 			pid, _ := lm["provider_id"].(string)
 			plan, _ := lm["plan"].(string)
-			pidChanged := pid != "" && pid != prevProviderID
+			_, hasProvider := lm["provider_id"]
+			pidChanged := hasProvider && pid != prevProviderID
+			if _, hasPlan := lm["plan"]; pidChanged && !hasPlan {
+				cfg.LLM.Plan = ""
+			}
 			planChanged := plan != "" && plan != prevPlan
 			if _, hasProto := lm["protocol"]; !hasProto && (pidChanged || planChanged) {
 				// Without an explicit protocol, do not carry the old vendor/plan
@@ -1279,113 +1286,6 @@ func (a *Agent) ApplySettings(patch map[string]any) (map[string]any, error) {
 	return a.SettingsView(), nil
 }
 
-func (a *Agent) llmFormTarget(cfg *config.Config, override map[string]any) (base, model, protocol, key string) {
-	str := func(k string) string {
-		if v, ok := override[k].(string); ok {
-			return strings.TrimSpace(v)
-		}
-		return ""
-	}
-	pid := firstNonEmpty(str("provider_id"), cfg.LLM.ProviderID)
-	plan := firstNonEmpty(str("plan"), cfg.LLM.Plan)
-	providerChanged := str("provider_id") != "" && str("provider_id") != cfg.LLM.ProviderID
-	base = str("base_url")
-	if _, ok := override["base_url"].(string); !ok && !providerChanged {
-		base = cfg.LLM.BaseURL
-	}
-	model = str("model")
-	if _, ok := override["model"].(string); !ok && !providerChanged {
-		model = cfg.LLM.Model
-	}
-	protocol = str("protocol")
-	if _, explicit := override["protocol"]; !explicit && !providerChanged && plan == cfg.LLM.Plan {
-		protocol = cfg.LLM.Protocol
-	}
-	base, model, protocol = llm.ResolveTarget(pid, plan, base, model, protocol)
-	key, _ = LLMKeyFor(cfg, a.Creds, base, str("api_key"))
-	return
-}
-
-func probeHasExplicitTarget(override map[string]any) bool {
-	v, ok := override["base_url"].(string)
-	return ok && strings.TrimSpace(v) != ""
-}
-
-func (a *Agent) TestLLMConnection(override map[string]any) map[string]any {
-	cfg := a.Config()
-	if cfg.LLM.Provider == "mock" && !probeHasExplicitTarget(override) {
-		return map[string]any{"ok": true, "kind": "mock", "message": "当前为离线 Mock 模型，未发起真实网络调用"}
-	}
-	if _, hasKey := override["api_key"]; !hasKey {
-		if mid, ok := override["model_id"].(string); ok && mid != "" {
-			idx := modelIndex(cfg, mid)
-			if idx >= 0 && strings.TrimSpace(cfg.LLM.Models[idx].APIKey) != "" {
-				override["api_key"] = cfg.LLM.Models[idx].APIKey
-			}
-		}
-	}
-	base, model, protocol, key := a.llmFormTarget(cfg, override)
-	if strings.TrimSpace(base) == "" || strings.TrimSpace(model) == "" {
-		return map[string]any{"ok": false, "kind": "config", "message": "base_url 或模型名为空：选择厂商预设或直接填写"}
-	}
-	client := llm.New(protocol, base, key, model, 0.1, 16, 15)
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	start := time.Now()
-	reply, err := client.Chat(ctx, llm.ChatRequest{
-		Messages: []llm.Message{{Role: llm.RoleUser, Content: "ping，请只回复 ok"}},
-	})
-	latency := time.Since(start).Milliseconds()
-	if err != nil {
-		return map[string]any{
-			"ok": false, "kind": classifyLLMError(ctx, err),
-			"http_status": llm.StatusCode(err), "latency_ms": latency,
-			"message": err.Error(),
-		}
-	}
-	preview := reply
-	if len([]rune(preview)) > 40 {
-		preview = string([]rune(preview)[:40]) + "…"
-	}
-	return map[string]any{
-		"ok": true, "kind": "ok", "latency_ms": latency,
-		"model": model, "base_url": base, "protocol": protocol,
-		"message": "连接成功", "reply_preview": preview,
-	}
-}
-
-func (a *Agent) ListLLMModels(override map[string]any) map[string]any {
-	cfg := a.Config()
-	if cfg.LLM.Provider == "mock" && !probeHasExplicitTarget(override) {
-		return map[string]any{"ok": true, "kind": "mock", "models": []llm.ModelInfo{}, "message": "离线 Mock 模型没有在线模型列表"}
-	}
-	if _, hasKey := override["api_key"]; !hasKey {
-		if mid, ok := override["model_id"].(string); ok && mid != "" {
-			idx := modelIndex(cfg, mid)
-			if idx >= 0 && strings.TrimSpace(cfg.LLM.Models[idx].APIKey) != "" {
-				override["api_key"] = cfg.LLM.Models[idx].APIKey
-			}
-		}
-	}
-	base, _, protocol, key := a.llmFormTarget(cfg, override)
-	if strings.TrimSpace(base) == "" {
-		return map[string]any{"ok": false, "kind": "config", "message": "base_url 为空：选择厂商预设或直接填写 API 地址"}
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-	models, err := llm.ListModels(ctx, protocol, base, key, 15*time.Second)
-	if err != nil {
-		return map[string]any{
-			"ok": false, "kind": classifyLLMError(ctx, err),
-			"http_status": llm.StatusCode(err), "message": err.Error(),
-		}
-	}
-	return map[string]any{
-		"ok": true, "kind": "ok", "count": len(models), "models": models,
-		"base_url": base, "protocol": protocol, "message": "模型列表获取成功",
-	}
-}
-
 func firstNonEmpty(vals ...string) string {
 	for _, v := range vals {
 		if strings.TrimSpace(v) != "" {
@@ -1393,26 +1293,6 @@ func firstNonEmpty(vals ...string) string {
 		}
 	}
 	return ""
-}
-
-func classifyLLMError(ctx context.Context, err error) string {
-	if errors.Is(err, context.DeadlineExceeded) || errors.Is(ctx.Err(), context.DeadlineExceeded) {
-		return "timeout"
-	}
-	switch code := llm.StatusCode(err); {
-	case code == 401 || code == 403:
-		return "auth"
-	case code == 404:
-		return "not_found"
-	case code == 429:
-		return "rate_limited"
-	case code >= 500:
-		return "provider"
-	case code > 0:
-		return "api"
-	default:
-		return "network"
-	}
 }
 
 func (a *Agent) ContextView() map[string]any {

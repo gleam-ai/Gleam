@@ -1,7 +1,9 @@
 package llm
 
 import (
+	"errors"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 )
@@ -467,6 +469,24 @@ func FindProvider(id string) *ProviderPreset {
 		if Providers[i].ID == id {
 			return &Providers[i]
 		}
+	}
+	return nil
+}
+
+// ValidateTarget checks user input before resolving presets or loading credentials.
+func ValidateTarget(provider, plan, base, protocol string) error {
+	if protocol != "" && !ValidProtocol(protocol) {
+		return errors.New("不支持的 API 类型，请选择 Chat、Responses 或 Anthropic Messages")
+	}
+	if p := FindProvider(provider); p != nil && plan != "" && !slices.ContainsFunc(p.Plans, func(v PlanPreset) bool { return v.Kind == plan }) {
+		return errors.New("所选厂商不提供此套餐，请重新选择套餐或使用自定义地址")
+	}
+	if base == "" {
+		return nil
+	}
+	u, err := url.Parse(base)
+	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") || u.User != nil || u.Fragment != "" || u.RawQuery != "" || u.ForceQuery {
+		return errors.New("请填写有效的 HTTP(S) Base URL，凭据应填入 API Key")
 	}
 	return nil
 }

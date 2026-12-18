@@ -55,7 +55,7 @@ func getList(ctx context.Context, hc *http.Client, url string, headers map[strin
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
-	resp, err := hc.Do(req)
+	resp, err := sendRequest(hc, req)
 	if err != nil {
 		return nil, fmt.Errorf("llm: 请求失败: %w", err)
 	}
@@ -64,11 +64,11 @@ func getList(ctx context.Context, hc *http.Client, url string, headers map[strin
 		snippet, _ := io.ReadAll(io.LimitReader(resp.Body, 2048))
 		return nil, &statusError{code: resp.StatusCode, msg: string(snippet)}
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, maxBodyBytes))
+	return readResponse(resp.Body)
 }
 
 func parseModelsResponse(raw []byte) ([]ModelInfo, error) {
-	var entry struct {
+	type modelEntry struct {
 		ID          string `json:"id"`
 		Name        string `json:"name"`
 		DisplayName string `json:"display_name"`
@@ -82,10 +82,13 @@ func parseModelsResponse(raw []byte) ([]ModelInfo, error) {
 		} `json:"error"`
 	}
 	if err := json.Unmarshal(raw, &payload); err != nil {
-		return nil, fmt.Errorf("llm: 解析模型列表失败: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrInvalidResponse, err)
 	}
 	if payload.Error != nil {
-		return nil, fmt.Errorf("llm: API 错误: %s", payload.Error.Message)
+		return nil, fmt.Errorf("%w: %s", ErrProviderResponse, payload.Error.Message)
+	}
+	if payload.Data == nil && payload.Models == nil {
+		return nil, ErrInvalidResponse
 	}
 	items := payload.Data
 	if len(items) == 0 {
@@ -94,18 +97,22 @@ func parseModelsResponse(raw []byte) ([]ModelInfo, error) {
 	out := make([]ModelInfo, 0, len(items))
 	seen := map[string]bool{}
 	for _, it := range items {
+		var entry modelEntry
 		if err := json.Unmarshal(it, &entry); err != nil {
 			continue
 		}
-		id := entry.ID
+		id := strings.TrimSpace(entry.ID)
 		if id == "" {
-			id = entry.Name
+			id = strings.TrimSpace(entry.Name)
 		}
 		if id == "" || seen[id] {
 			continue
 		}
 		seen[id] = true
 		out = append(out, ModelInfo{ID: id, DisplayName: entry.DisplayName, OwnedBy: entry.OwnedBy})
+	}
+	if len(items) > 0 && len(out) == 0 {
+		return nil, ErrInvalidResponse
 	}
 	return out, nil
 }

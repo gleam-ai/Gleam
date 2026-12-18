@@ -1065,13 +1065,7 @@
       targets.push({
         name: '辅助模型',
         model: L.fast_model,
-        body: {
-          model: L.fast_model,
-          base_url: (fastEntry && fastEntry.base_url) || L.base_url,
-          protocol: (fastEntry && fastEntry.protocol) || L.protocol,
-          provider_id: (fastEntry && fastEntry.provider_id) || L.provider_id,
-          plan: (fastEntry && fastEntry.plan) || L.plan,
-        },
+        body: fastEntry ? { model_id: fastEntry.id } : { model: L.fast_model },
       });
     }
     const results = new Map();
@@ -1117,11 +1111,11 @@
               : r.ok
                 ? {
                     ok: true,
-                    text: `连通 · ${ms} ms · ${r.base_url ? new URL(r.base_url).host : ''}`,
+                    text: `${i18nValue('文本探测通过，工具能力未验证')} · ${ms} ms · ${r.base_url ? new URL(r.base_url).host : ''}`,
                   }
                 : {
                     ok: false,
-                    text: `不通：${r.message || r.kind}${r.http_status ? `（HTTP ${r.http_status}）` : ''}`,
+                    text: modelProbeMessage(r),
                   },
           );
           paint();
