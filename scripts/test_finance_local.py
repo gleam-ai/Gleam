@@ -147,12 +147,15 @@ def exercise(root, origin, output):
         assert not page.evaluate("localStorage.length + sessionStorage.length")
         assert not page.evaluate("async () => (await caches.keys()).length")
         assert not errors and not blocked and len(requests) == 4
+        print(
+            "PASS: identical files denied, prior progress retained and no unexpected traffic"
+        )
         browser.close()
     assert all(f.read_bytes() == originals[f] for f in originals)
     assert set(root.iterdir()) == {*originals, root / "server.log"}
 
 
-def main():
+def run_local(check):
     parser = argparse.ArgumentParser()
     parser.add_argument("--binary", type=Path, required=True)
     parser.add_argument("--output", type=Path)
@@ -191,7 +194,7 @@ def main():
                     time.sleep(0.1)
                 else:
                     raise RuntimeError("local server did not start")
-                exercise(root, match[0].decode(), args.output)
+                check(root, match[0].decode(), args.output)
             finally:
                 proc.terminate()
                 proc.wait(timeout=10)
@@ -199,10 +202,8 @@ def main():
             word not in log.read_bytes()
             for word in [b"CANARY", b"90071992547409", b"bank.csv", b"book.csv"]
         )
-        print(
-            "PASS: identical files denied, prior progress retained, isolation, recovery, inert document text, exact export, no browser egress or app state"
-        )
+        print("PASS: local process stopped without sensitive log output")
 
 
 if __name__ == "__main__":
-    main()
+    run_local(exercise)
