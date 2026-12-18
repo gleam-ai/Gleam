@@ -2669,6 +2669,7 @@ function retireApproval(id) {
 function renderStandaloneApproval(ap) {
   if (!ap || !ap.id) return;
   // 底部终端发起的 shell.exec：审批就地画在终端里，不跳去目标视图
+  if (window.Finance?.claimApproval(ap)) return;
   if (typeof Terminal !== 'undefined' && Terminal.claimApproval(ap)) return;
   const feed = $('#goal-feed');
   if (feed.querySelector(`[data-approval-id="${ap.id}"]`)) return;
