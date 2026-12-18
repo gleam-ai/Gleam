@@ -2,32 +2,23 @@ package finance
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/csv"
-	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"io"
 	"math"
 	"os"
 	"path/filepath"
-	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
 	"gleam/internal/harness/registry"
+	"gleam/internal/tools/ledgercsv"
 	"gleam/internal/tools/toolutil"
 	"gleam/pkg/types"
 )
 
-const (
-	maxInputBytes     = 64 << 20
-	previewLimit      = 200
-	differenceFormula = "right - left"
-)
-
-var amountPattern = regexp.MustCompile(`^[+-]?\d+(?:\.\d{1,2})?$`)
+const differenceFormula = "right - left"
 
 // ledgerColumns is the single source of truth for the bank-reconciliation CSV
 // header contract: parsing and the tool description both derive from it.
@@ -87,12 +78,7 @@ func (t *reconcileTool) Paths(ctx context.Context, args map[string]any) []string
 	return paths
 }
 
-type InputInfo struct {
-	Path   string `json:"path"`
-	Bytes  int64  `json:"bytes"`
-	SHA256 string `json:"sha256"`
-	Rows   int    `json:"rows"`
-}
+type InputInfo = ledgercsv.InputInfo
 
 type Counts struct {
 	Matched        int `json:"matched"`
@@ -140,10 +126,7 @@ type Inputs struct {
 	Right InputInfo `json:"right"`
 }
 
-type Outputs struct {
-	CSVPath  string `json:"csv_path"`
-	JSONPath string `json:"json_path"`
-}
+type Outputs = ledgercsv.Outputs
 
 type transaction struct {
 	ID        string
@@ -206,11 +189,9 @@ func (t *reconcileTool) Execute(ctx context.Context, args map[string]any) (any, 
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	outputs, err := writeOutputs(ctx, outputDir, differences, result)
-	if err != nil {
+	if err := writeOutputs(ctx, outputDir, differences, result); err != nil {
 		return nil, err
 	}
-	result.Outputs = outputs
 	return result, nil
 }
 
@@ -226,43 +207,16 @@ func samePath(a, b string) bool {
 	return strings.EqualFold(filepath.Clean(a), filepath.Clean(b))
 }
 
-func csvCell(value string) string {
-	trimmed := strings.TrimLeft(value, " \t\r\n")
-	if trimmed == "" {
-		return value
-	}
-	switch trimmed[0] {
-	case '=', '+', '-', '@':
-		return "'" + value
-	default:
-		return value
-	}
-}
-
 func readLedger(ctx context.Context, path string) (*ledger, error) {
-	info, err := os.Stat(path)
+	data, info, err := ledgercsv.ReadSource(path)
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s 不是普通文件", path)
-	}
-	if info.Size() > maxInputBytes {
-		return nil, fmt.Errorf("文件超过 %d MiB 上限", maxInputBytes>>20)
-	}
-	data, err := os.ReadFile(path)
+	reader, err := ledgercsv.Reader(data)
 	if err != nil {
 		return nil, err
 	}
-	if int64(len(data)) > maxInputBytes {
-		return nil, fmt.Errorf("文件超过 %d MiB 上限", maxInputBytes>>20)
-	}
-	sum := sha256.Sum256(data)
-	out := &ledger{
-		info: InputInfo{Path: path, Bytes: int64(len(data)), SHA256: hex.EncodeToString(sum[:])},
-		byID: make(map[string][]transaction),
-	}
-	reader := csv.NewReader(strings.NewReader(strings.TrimPrefix(string(data), "\ufeff")))
+	out := &ledger{info: info, byID: make(map[string][]transaction)}
 	header, err := reader.Read()
 	if err != nil {
 		if err == io.EOF {
@@ -270,6 +224,10 @@ func readLedger(ctx context.Context, path string) (*ledger, error) {
 		}
 		return nil, err
 	}
+	return readLedgerRows(ctx, out, header, reader.Read)
+}
+
+func readLedgerRows(ctx context.Context, out *ledger, header []string, read func() ([]string, error)) (*ledger, error) {
 	if err := toolutil.CheckDuplicateHeaders(header); err != nil {
 		return nil, err
 	}
@@ -281,7 +239,7 @@ func readLedger(ctx context.Context, path string) (*ledger, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		record, err := reader.Read()
+		record, err := read()
 		if err == io.EOF {
 			break
 		}
@@ -296,7 +254,7 @@ func readLedger(ctx context.Context, path string) (*ledger, error) {
 		if err != nil {
 			return nil, fmt.Errorf("第 %d 行 date：%w", rowNumber, err)
 		}
-		amount, err := parseAmount(record[columns["amount"]])
+		amount, err := ledgercsv.ParseAmount(record[columns["amount"]])
 		if err != nil {
 			return nil, fmt.Errorf("第 %d 行 amount：%w", rowNumber, err)
 		}
@@ -321,61 +279,13 @@ func normalizeDate(value string) (string, error) {
 			return parsed.Format("2006-01-02"), nil
 		}
 	}
-	return "", fmt.Errorf("日期 %q 无法识别（支持 YYYY-MM-DD、YYYY/M/D、YYYY.M.D、YYYYMMDD）", value)
-}
-
-func parseAmount(value string) (int64, error) {
-	value = strings.TrimSpace(value)
-	if !amountPattern.MatchString(value) {
-		return 0, fmt.Errorf("金额 %q 不是有效十进制数（最多两位小数）", value)
-	}
-	negative := strings.HasPrefix(value, "-")
-	value = strings.TrimPrefix(strings.TrimPrefix(value, "-"), "+")
-	parts := strings.SplitN(value, ".", 2)
-	whole := strings.TrimLeft(parts[0], "0")
-	if whole == "" {
-		whole = "0"
-	}
-	if len(whole) > 15 {
-		return 0, fmt.Errorf("金额 %q 超出支持范围", value)
-	}
-	var wholeValue int64
-	for _, digit := range whole {
-		wholeValue = wholeValue*10 + int64(digit-'0')
-	}
-	cents := wholeValue * 100
-	if len(parts) == 2 {
-		fraction := parts[1]
-		if len(fraction) == 1 {
-			fraction += "0"
-		}
-		cents += int64(fraction[0]-'0')*10 + int64(fraction[1]-'0')
-	}
-	if negative {
-		cents = -cents
-	}
-	return cents, nil
-}
-
-func formatAmount(cents int64) string {
-	negative := cents < 0
-	var magnitude uint64
-	if negative {
-		magnitude = -uint64(cents)
-	} else {
-		magnitude = uint64(cents)
-	}
-	value := fmt.Sprintf("%d.%02d", magnitude/100, magnitude%100)
-	if negative {
-		return "-" + value
-	}
-	return value
+	return "", fmt.Errorf("日期无法识别，请使用 YYYY-MM-DD、YYYY/M/D、YYYY.M.D 或 YYYYMMDD")
 }
 
 func compare(left, right *ledger) (*Result, []Difference, error) {
-	if (right.total > 0 && left.total < math.MinInt64+right.total) ||
-		(right.total < 0 && left.total > math.MaxInt64+right.total) {
-		return nil, nil, fmt.Errorf("两侧合计差额超出支持范围")
+	if (left.total < 0 && right.total > math.MaxInt64+left.total) ||
+		(left.total > 0 && right.total < math.MinInt64+left.total) {
+		return nil, nil, fmt.Errorf("两侧合计差额（右减左）超出支持范围，请按期间拆分后重试")
 	}
 	difference := right.total - left.total
 	result := &Result{
@@ -385,8 +295,8 @@ func compare(left, right *ledger) (*Result, []Difference, error) {
 		Totals: Totals{
 			LeftCents: left.total, RightCents: right.total,
 			DifferenceCents: difference, DifferenceFormula: differenceFormula,
-			LeftAmount: formatAmount(left.total), RightAmount: formatAmount(right.total),
-			DifferenceAmount: formatAmount(difference),
+			LeftAmount: ledgercsv.FormatAmount(left.total), RightAmount: ledgercsv.FormatAmount(right.total),
+			DifferenceAmount: ledgercsv.FormatAmount(difference),
 		},
 	}
 	ids := make(map[string]struct{}, len(left.byID)+len(right.byID))
@@ -427,95 +337,28 @@ func compare(left, right *ledger) (*Result, []Difference, error) {
 		}
 		diff := Difference{TransactionID: id, Status: status}
 		if len(lrows) > 0 {
-			diff.LeftDate, diff.LeftAmount, diff.LeftRow = lrows[0].Date, formatAmount(lrows[0].Amount), lrows[0].RowNumber
+			diff.LeftDate, diff.LeftAmount, diff.LeftRow = lrows[0].Date, ledgercsv.FormatAmount(lrows[0].Amount), lrows[0].RowNumber
 		}
 		if len(rrows) > 0 {
-			diff.RightDate, diff.RightAmount, diff.RightRow = rrows[0].Date, formatAmount(rrows[0].Amount), rrows[0].RowNumber
+			diff.RightDate, diff.RightAmount, diff.RightRow = rrows[0].Date, ledgercsv.FormatAmount(rrows[0].Amount), rrows[0].RowNumber
 		}
 		differences = append(differences, diff)
 	}
-	preview := differences
-	if len(preview) > previewLimit {
-		preview = preview[:previewLimit]
+	result.Differences = differences
+	if len(differences) > ledgercsv.PreviewLimit {
+		result.Differences = slices.Clone(differences[:ledgercsv.PreviewLimit])
 		result.PreviewTruncated = true
 	}
-	if preview == nil {
-		preview = []Difference{}
-	}
-	result.Differences = preview
 	return result, differences, nil
 }
 
-func writeOutputs(ctx context.Context, outputDir string, differences []Difference, result *Result) (Outputs, error) {
-	if err := os.MkdirAll(outputDir, 0o700); err != nil {
-		return Outputs{}, err
-	}
-	stamp := time.Now().Format("20060102-150405")
-	csvFile, err := os.CreateTemp(outputDir, "reconcile-"+stamp+"-*.csv")
-	if err != nil {
-		return Outputs{}, err
-	}
-	csvPath := csvFile.Name()
-	jsonPath := ""
-	cleanup := func() {
-		_ = csvFile.Close()
-		_ = os.Remove(csvPath)
-		if jsonPath != "" {
-			_ = os.Remove(jsonPath)
-		}
-	}
-	writer := csv.NewWriter(csvFile)
-	_ = writer.Write([]string{"transaction_id", "status", "left_date", "right_date", "left_amount", "right_amount", "left_row", "right_row"})
-	for _, diff := range differences {
-		_ = writer.Write([]string{
-			csvCell(diff.TransactionID), diff.Status, diff.LeftDate, diff.RightDate,
+func writeOutputs(ctx context.Context, outputDir string, differences []Difference, result *Result) error {
+	header := []string{"transaction_id", "status", "left_date", "right_date", "left_amount", "right_amount", "left_row", "right_row"}
+	return result.Outputs.Write(ctx, outputDir, "reconcile", result, header, len(differences), func(i int) []string {
+		diff := differences[i]
+		return []string{
+			ledgercsv.Cell(diff.TransactionID), diff.Status, diff.LeftDate, diff.RightDate,
 			diff.LeftAmount, diff.RightAmount, fmt.Sprint(diff.LeftRow), fmt.Sprint(diff.RightRow),
-		})
-	}
-	writer.Flush()
-	if err := writer.Error(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if err := csvFile.Sync(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if err := csvFile.Close(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	jsonFile, err := os.CreateTemp(outputDir, "reconcile-"+stamp+"-*.json")
-	if err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	jsonPath = jsonFile.Name()
-	result.Outputs = Outputs{CSVPath: csvPath, JSONPath: jsonPath}
-	jsonData, err := json.MarshalIndent(result, "", "  ")
-	if err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if _, err := jsonFile.Write(append(jsonData, '\n')); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if err := jsonFile.Sync(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if err := jsonFile.Close(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	if err := ctx.Err(); err != nil {
-		cleanup()
-		return Outputs{}, err
-	}
-	return Outputs{CSVPath: csvPath, JSONPath: jsonPath}, nil
+		}
+	})
 }

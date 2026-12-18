@@ -15,6 +15,8 @@ func TestSimilarGoal(t *testing.T) {
 		{"微调措辞（真实重试的典型形态）", "整理下载目录的文件", "帮我整理一下下载目录的文件", true},
 		{"只加标点", "整理下载目录", "整理，下载目录。", true},
 		{"不同任务", "整理下载目录的文件", "给 utils.go 补单元测试", false},
+		{"相同文件名不同操作", "删除全部备份 data.csv", "统计交易金额 data.csv", false},
+		{"相同文件名相近操作", "统计交易金额 data.csv", "请统计交易金额 data.csv", true},
 		{"空串", "", "整理下载目录", false},
 	}
 	for _, tc := range cases {

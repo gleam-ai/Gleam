@@ -7,7 +7,7 @@
 
 # Gleam 微光
 
-**Your local-first AI agent — plans, executes, reflects, and controls your desktop.**
+**A privacy-first, local-first AI workspace for professional work.**
 
 [![Release](https://img.shields.io/github/v/release/gleam-ai/Gleam?label=version&color=22c55e)](https://github.com/gleam-ai/Gleam/releases)
 [![License](https://img.shields.io/github/license/gleam-ai/Gleam?color=22c55e)](LICENSE)
@@ -19,9 +19,11 @@
 
 ---
 
-Gleam is not a chatbot. It's an agent that **plans tasks, executes them with tools, reflects on the results**, and now **controls your desktop** — all while keeping your data local.
+Gleam is an open-source desktop AI agent evolving into a **privacy-first workspace for professional and industry-specific workflows**. It plans tasks, executes them with tools, reflects on the results, and can control your desktop. Its focus is on useful, verifiable deliverables rather than another general-purpose chat assistant.
 
-Built from scratch in Go with **zero third-party dependencies**, the core is a single **~16 MB** binary. The desktop shell (Electron) wraps it into a double-click installer (~150 MB) with bundled Node and uv runtimes.
+Local-first means that conversations, memory, tasks and audit records are stored locally by default. Cloud model calls, network tools, external MCP servers and other connected services may transmit data outside the device. See [SECURITY.md](SECURITY.md) and [known limits](docs/known-limits.md) for the present security boundaries.
+
+The Go core is distributed as a single **~16 MB** binary. The desktop shell (Electron) wraps it into a double-click installer (~150 MB) with bundled Node and uv runtimes.
 
 <img src="assets/screenshots/gleam-desktop-2026-10-23.png" alt="Gleam Desktop with CUA Integration">
 
@@ -39,11 +41,40 @@ v0.0.46 added four permission tiers with `browser_use`, the finance reconciliati
 - **Plan → Execute → Reflect** — DAG-based task execution with 0–100 scoring and automatic replanning on low scores
 - **Desktop Control (CUA)** — Natural language control of Chrome, WeChat, VSCode via Windows UI Automation
 - **Local-first** — conversations, memory, tasks, and audit logs stay on your machine by default
-- **24 LLM providers** — GLM, DeepSeek, Kimi, Qwen, OpenAI, Anthropic, OpenRouter, and more, with multi-model tier routing
+- **24 LLM provider entries** — GLM, DeepSeek, Kimi, Qwen, OpenAI, Anthropic, OpenRouter, and more, with multi-model tier routing. Provider configuration is not evidence that every model and capability has passed live testing
 - **47 built-in tools** — file, shell, web, browser automation, git, desktop integration, memory, scheduling — plus MCP for unlimited extensions
-- **8 expert roles** — general assistant, analyst, writer, engineer, PM, researcher, finance reconciler, and ops — plus custom roles
+- **8 expert roles** — general assistant, analyst, writer, engineer, PM, researcher, finance reconciler, and ops — plus custom roles. Roles are a starting point, not a complete industry solution
 - **Skill system** — successful executions crystallize into reusable, versioned skills with success-rate tracking
 - **Token efficient** — compact schemas, exponential backoff, role prompt optimization: **55% less token usage**
+
+## Product direction
+
+Gleam aims to serve professionals handling sensitive documents and data, beginning with accounting and finance. General-purpose agents remain the shared foundation; industry workflows, privacy controls and reviewable outputs are the differentiators.
+
+| Industry | Initial workflow | Reviewable output | Status |
+|----------|------------------|-------------------|--------|
+| Accounting / finance | Reconcile tabular financial records | Differences and source evidence | Existing reconciliation workspace; end-to-end validation is a priority |
+| Legal / contracts | Identify and cite potentially risky contract clauses | Human-reviewable clause report | Candidate next workflow |
+| Internal audit / compliance | Inspect supporting records and flag exceptions | Traceable exception report | Planned exploration |
+| Banking | Check completeness of application materials | Preliminary checklist for human review | Planned exploration |
+
+The target experience is workspace → task → authorized inputs → execution → verified result → deliverable. Industry capabilities should combine templates, tools, deterministic rules, permissions and evidence; they should not be just role prompts. Gleam is an assistive tool, not an autonomous provider of legal, investment or lending decisions.
+
+### Privacy and deployment goals
+
+The roadmap prioritizes explicit data-flow controls, scoped file and tool access, model egress approval, redaction, local execution where possible and auditability. A strict local mode and controlled online mode must be enforced in the execution layer and verified before they are described as guarantees. Private deployment and organizational governance are future directions, not certifications or current enterprise features.
+
+### Open-source and enterprise direction
+
+The existing repository remains MIT-licensed. The proposed open-core direction keeps community use, the core agent, model integrations and baseline privacy protections accessible. Future paid offerings may include enterprise private deployment, organization-level administration, centrally managed policies and auditing, advanced industry integrations and support. No enterprise edition, pricing, or license change is announced by this roadmap.
+
+### Near-term priorities
+
+- Audit the current architecture, documented limits, model adapters and security boundaries; establish reproducible test baselines.
+- Validate provider connections and capabilities with real API tests when credentials are available, distinguishing live, mock, blocked and unsupported results.
+- Develop a distinctly Gleam design system and a task- and deliverable-centered desktop experience.
+- Complete and test one real accounting reconciliation workflow before expanding into other industries.
+- Verify permissions and outbound data controls, then validate reuse with a second professional workflow.
 
 ## Quick start
 
@@ -97,6 +128,7 @@ The desktop window and the CLI drive the embedded web UI over a local HTTP API (
 - **Events (SSE)** — `/api/events`
 - **Feedback** — `/api/feedback` · `/api/feedback/{id}` · `/api/feedback/{id}/resend` · `/api/feedback/attachment` · `/api/feedback/context`
 - **Files** — `/api/fs`
+- **Local reconciliation** — Run `gleam finance-local` to [review two CSVs in a separate local workspace](docs/finance-local.md). `POST /api/finance/local` and `POST /api/finance/review` are available only on its own loopback listener.
 - **Finance** — `/api/finance/runs/{run_id}` · `/api/finance/runs/{run_id}/differences` · `/api/finance/runs/{run_id}/source` · `/api/finance/runs/{run_id}/download`
 - **Geo** — `/api/geo` · `/api/geo/analyze` · `/api/geo/history`
 - **Goals** — `/api/goals` · `/api/goals/{id}` · `/api/goals/{id}/cancel` · `/api/goals/{id}/diff` · `/api/goals/{id}/revert`

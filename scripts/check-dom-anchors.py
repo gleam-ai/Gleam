@@ -54,6 +54,7 @@ import io
 import os
 import re
 import sys
+from collections import Counter
 
 import _utf8  # noqa: F401  # emit UTF-8 to stdout: Windows defaults to cp936
 
@@ -73,6 +74,7 @@ ID_ATTR_RE = re.compile(r'id="([A-Za-z0-9_\-]+)"')
 ID_ASSIGN_RE = re.compile(r"""\.id\s*=\s*['"]([A-Za-z0-9_\-]+)['"]""")
 ID_PROP_RE = re.compile(r"""\bid\s*:\s*['"]([A-Za-z0-9_\-]+)['"]""")
 FUNC_RE = re.compile(r"^\s*(?:async\s+)?function\s+([A-Za-z0-9_$]+)\s*\(", re.M)
+BARE_NAME_RE = re.compile(r"(?<![\w.$#])[\w$]+")
 
 
 def strip_comments(text):
@@ -95,12 +97,8 @@ def dead_functions(js_text):
     拼接——那条路太窄，宁可少判也不维护一份"哪些名字可以死着"的名单。
     """
     code = strip_comments(js_text)
-    return sorted(
-        name
-        for name in FUNC_RE.findall(code)
-        if len(re.findall(r"(?<![\w.$#])%s(?![\w$])" % re.escape(name), code))
-        < 2
-    )
+    counts = Counter(BARE_NAME_RE.findall(code))
+    return sorted(name for name in FUNC_RE.findall(code) if counts[name] < 2)
 
 
 def read(path):
@@ -202,6 +200,27 @@ def self_test(js_text, html_text) -> int:
         i.startswith(SIDE_PREFIX) for i in ID_ATTR_RE.findall(html_text)
     ):
         print("self-test：真文本里没有罩住的锚点前缀，负例无从构造")
+        return 1
+    probe = """
+function unused() {}
+function callback() {}
+function $view() {}
+function suffix$() {}
+function call() {}
+obj.unused()
+this.#unused()
+unusedExtra()
+other$unused()
+前unused()
+unused后()
+/* unused() */
+items.map(callback)
+$view()
+const actions = {suffix$}
+call()
+"""
+    if dead_functions(probe) != ["unused"]:
+        print("self-test：裸函数引用和属性名、私有字段或部分标识符的边界不一致")
         return 1
     cases = [
         (

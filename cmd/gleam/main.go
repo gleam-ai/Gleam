@@ -68,6 +68,8 @@ func main() {
 		err = cmdApp(args)
 	case "serve":
 		err = cmdServe(args)
+	case "finance-local":
+		err = cmdFinanceLocal(args)
 	case "webui":
 		err = cmdWebUI(args)
 	case "desktop-sidecar":
@@ -121,6 +123,7 @@ func printUsage() {
   gleam app      [flags]              桌面端应用模式：引擎 + 应用窗口（关闭窗口即退出）
   gleam serve    [flags]              启动 JSON-RPC stdio 服务（编辑器插件接入入口）
   gleam webui    [flags]              启动 Web UI 服务（默认 127.0.0.1:8787，不开窗口）
+  gleam finance-local                  启动独立的本机对账页，手动选择两份 CSV，不使用模型
   gleam goal "目标" [flags]            在命令行执行一个目标
   gleam tools                          列出全部已注册工具
   gleam rules   [flags]                规则集回查：版本指纹、每条规则的适用范围、某场景实际生效的规则
@@ -132,6 +135,7 @@ func printUsage() {
   gleam pending [--clear]              列出/清理「等待审批中」的任务（进程重启后仍可见）
   gleam daemon install|uninstall|start|stop|status|queue  守护进程管理（24/7 后台运行）
   gleam doctor [flags]                 就绪体检（九坑自检）
+  gleam doctor --check-model-tools     单独验证默认模型原生工具调用（最多 3 次请求，可能计费）
   gleam replay <taskID> [flags]        回放历史任务：当时的计划与逐步结果；--rerun 用原计划真实重跑
   gleam eval   [flags]                 提示词/行为回归评测（默认 select 深度，离线可跑）
   gleam version                        版本信息
@@ -176,6 +180,7 @@ type runtimeOption func(*runtimeConfig)
 type runtimeConfig struct {
 	noDefaultWorkspace bool
 	asyncMCP           bool
+	diagnosticOnly     bool
 }
 
 func WithNoDefaultWorkspace() runtimeOption {
@@ -244,6 +249,9 @@ func buildRuntime(configPath, workspace, dataDir string, mockLLM bool, mockScrip
 	agent.DataDir(cfg)
 
 	if err := llm.SetProxyMode(cfg.Network.ProxyMode, cfg.Network.ProxyURL); err != nil {
+		if rc.diagnosticOnly {
+			return nil, fmt.Errorf("请先修正模型代理设置再诊断")
+		}
 		fmt.Fprintf(os.Stderr, "[gleam] 代理设置没生效（%v），本次按跟随系统处理\n", err)
 	}
 
@@ -409,23 +417,25 @@ func buildRuntime(configPath, workspace, dataDir string, mockLLM bool, mockScrip
 	))
 
 	startMCP := func() {}
-	if err := agent.MigrateMCPSecrets(cfg, credStore); err != nil {
-		fmt.Fprintf(os.Stderr, "[mcp] 密钥迁移失败（沿用现有配置）: %v\n", err)
-	}
-	connectMCP := func() {
-		if len(cfg.MCP) > 0 {
-			ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-			mcpClients := mcp.RegisterAll(ctx, reg, toMCPCfgs(cfg.MCP, credStore), func(f string, xs ...any) {
-				fmt.Fprintf(os.Stderr, "[mcp] "+f+"\n", xs...)
-			})
-			cancel()
-			a.MCP.AddAll(mcpClients)
+	if !rc.diagnosticOnly {
+		if err := agent.MigrateMCPSecrets(cfg, credStore); err != nil {
+			fmt.Fprintf(os.Stderr, "[mcp] 密钥迁移失败（沿用现有配置）: %v\n", err)
 		}
-	}
-	if rc.asyncMCP {
-		startMCP = connectMCP
-	} else {
-		connectMCP()
+		connectMCP := func() {
+			if len(cfg.MCP) > 0 {
+				ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+				mcpClients := mcp.RegisterAll(ctx, reg, toMCPCfgs(cfg.MCP, credStore), func(f string, xs ...any) {
+					fmt.Fprintf(os.Stderr, "[mcp] "+f+"\n", xs...)
+				})
+				cancel()
+				a.MCP.AddAll(mcpClients)
+			}
+		}
+		if rc.asyncMCP {
+			startMCP = connectMCP
+		} else {
+			connectMCP()
+		}
 	}
 
 	cleanup := func() {
@@ -435,7 +445,7 @@ func buildRuntime(configPath, workspace, dataDir string, mockLLM bool, mockScrip
 		}
 		_ = mem.Close()
 	}
-	if sched != nil {
+	if sched != nil && !rc.diagnosticOnly {
 		sched.Start()
 	}
 

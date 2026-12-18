@@ -56,6 +56,14 @@ func TestCrossCheckAcceptsChineseHeaders(t *testing.T) {
 	}
 }
 
+func TestCrossCheckInvalidUTF8(t *testing.T) {
+	root := t.TempDir()
+	path := writeCSV(t, root, "invalid.csv", "counterparty_ref,amount\n\xff,1.00\n")
+	if _, err := readLedger(t.Context(), path); err == nil || !strings.Contains(err.Error(), "UTF-8") {
+		t.Fatalf("expected encoding error, got %v", err)
+	}
+}
+
 func TestCrossCheckKeepsClassificationsWithoutAutoBalancing(t *testing.T) {
 	root := t.TempDir()
 	parent := writeCSV(t, root, "parent.csv", "counterparty_ref,amount\nP1,100.00\nP2,10.00\nP3,1.00\nP3,1.00\n")
