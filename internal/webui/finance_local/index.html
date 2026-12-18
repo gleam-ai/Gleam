@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <!--session-->
+    <title>本机对账 · Gleam</title>
+    <link rel="stylesheet" href="/workspace.css" />
+    <script defer src="/workspace.js"></script>
+  </head>
+  <body>
+    <header>
+      <strong><span aria-hidden="true">✳</span> Gleam</strong
+      ><span class="secure">仅本机处理 · 模型关闭</span>
+    </header>
+    <main>
+      <h1>银行流水与账簿核对</h1>
+      <p>
+        仅在本页处理本次选择的两份
+        CSV。关闭或刷新会清空本页结果，已下载的报告由你保管。
+      </p>
+      <form autocomplete="off" id="pair" data-limit="__LIMIT__">
+        <fieldset>
+          <legend>选择同一币种、相同期间的文件</legend>
+          <p id="rules">
+            UTF-8 编码，每份最多
+            <span id="size"></span>
+            MiB。需含交易号、日期、金额三列。请先统一收支正负方向。
+          </p>
+          <div class="inputs">
+            <label
+              >银行流水<input
+                id="bank"
+                type="file"
+                accept=".csv"
+                required
+                aria-describedby="rules"
+            /></label>
+            <label
+              >企业账簿<input
+                id="book"
+                type="file"
+                accept=".csv"
+                required
+                aria-describedby="rules"
+            /></label>
+          </div>
+          <label class="confirm"
+            ><input id="confirm" type="checkbox" required />
+            我确认这两份文件可用于本次本机核对</label
+          >
+        </fieldset>
+        <div class="actions">
+          <button id="run">开始核对</button>
+          <button type="button" class="secondary" id="clear">清空本页</button>
+          <button type="button" id="previous" class="secondary" hidden>
+            查看上次结果 / Previous result
+          </button>
+          <span role="status" id="status"></span>
+        </div>
+      </form>
+      <section id="result" hidden>
+        <div class="row">
+          <h2 tabindex="-1" id="heading">核对结果</h2>
+          <button type="button" id="save">下载报告 · JSON</button>
+        </div>
+        <p>
+          报告包含完整交易号、金额、差异与复核记录。请保存在本机受控目录，分享前检查明细。
+        </p>
+        <dl>
+          <div>
+            <dt>流水金额</dt>
+            <dd id="left"></dd>
+          </div>
+          <div>
+            <dt>账簿金额</dt>
+            <dd id="right"></dd>
+          </div>
+          <div>
+            <dt>差额（账簿减流水）</dt>
+            <dd id="delta"></dd>
+          </div>
+          <div>
+            <dt>一致笔数</dt>
+            <dd id="matched"></dd>
+          </div>
+        </dl>
+        <div class="row">
+          <h3 id="summary"></h3>
+          <label><input type="checkbox" id="show" /> 显示完整交易号</label>
+        </div>
+        <p>
+          “已查看”只记录复核进度，不改变核对结论。重复交易号仅展示首条，请回原表复查整组。
+        </p>
+        <div class="scroll">
+          <table>
+            <thead>
+              <tr>
+                <th>交易号</th>
+                <th>差异类型</th>
+                <th>流水日期 / 行</th>
+                <th>流水金额</th>
+                <th>账簿日期 / 行</th>
+                <th>账簿金额</th>
+                <th>已查看</th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <div class="actions">
+          <button type="button" class="secondary" id="prev">上一页</button
+          ><span id="page"></span
+          ><button type="button" class="secondary" id="next">下一页</button>
+        </div>
+        <details>
+          <summary>查看来源摘要与操作记录</summary>
+          <pre id="receipt"></pre>
+        </details>
+      </section>
+      <footer>本机回环连接 · 无模型调用 · 不写入通用会话与记忆</footer>
+    </main>
+  </body>
+</html>

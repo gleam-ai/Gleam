@@ -97,6 +97,7 @@ The desktop window and the CLI drive the embedded web UI over a local HTTP API (
 - **Events (SSE)** — `/api/events`
 - **Feedback** — `/api/feedback` · `/api/feedback/{id}` · `/api/feedback/{id}/resend` · `/api/feedback/attachment` · `/api/feedback/context`
 - **Files** — `/api/fs`
+- **Local reconciliation** — Run `gleam finance-local` to [review two CSVs in a separate local workspace](docs/finance-local.md). `POST /api/finance/local` is only available on its own loopback listener.
 - **Finance** — `/api/finance/runs/{run_id}` · `/api/finance/runs/{run_id}/differences` · `/api/finance/runs/{run_id}/source` · `/api/finance/runs/{run_id}/download`
 - **Geo** — `/api/geo` · `/api/geo/analyze` · `/api/geo/history`
 - **Goals** — `/api/goals` · `/api/goals/{id}` · `/api/goals/{id}/cancel` · `/api/goals/{id}/diff` · `/api/goals/{id}/revert`

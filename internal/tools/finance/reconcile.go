@@ -224,6 +224,10 @@ func readLedger(ctx context.Context, path string) (*ledger, error) {
 		}
 		return nil, err
 	}
+	return readLedgerRows(ctx, out, header, reader.Read)
+}
+
+func readLedgerRows(ctx context.Context, out *ledger, header []string, read func() ([]string, error)) (*ledger, error) {
 	if err := toolutil.CheckDuplicateHeaders(header); err != nil {
 		return nil, err
 	}
@@ -235,7 +239,7 @@ func readLedger(ctx context.Context, path string) (*ledger, error) {
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		record, err := reader.Read()
+		record, err := read()
 		if err == io.EOF {
 			break
 		}
