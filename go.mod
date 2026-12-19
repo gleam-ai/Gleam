@@ -3,7 +3,7 @@ module gleam
 go 1.26.0
 
 require (
-	github.com/chromedp/chromedp v0.24.3
+	github.com/chromedp/chromedp v0.24.8
 	github.com/google/uuid v1.6.0
 	golang.org/x/sys v0.50.0
 	golang.org/x/text v0.42.0
@@ -11,7 +11,7 @@ require (
 )
 
 require (
-	github.com/chromedp/cdproto v0.160.12 // indirect
+	github.com/chromedp/cdproto v0.161.4 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/go-json-experiment/json v0.0.0-20260213210345-44df1a37e875 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
