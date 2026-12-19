@@ -13,3 +13,7 @@ node desktop/finance-pilot/stage.cjs $build "$out\engine" "$out\windows"
 ```
 
 The optional final staging argument points to a verified Electron distribution cache. Check the recorded VCS revision, clean tree flag, extracted engine, package hashes and actual Authenticode status before internal handoff. The Preview app ID is retained for upgrades. Keep working files outside installation folders. Verify upgrades, recovery from saved JSON and uninstall in a disposable per-user path. Distribution requires separate approval.
+
+### Destination regression
+
+In a disposable Windows test profile, use a regular test file as the parent of a proposed destination. Run the staged installer with `/S` and that destination as the final `/D=` argument. Expect exit code 5, unchanged file bytes, and unchanged uninstall registration and shortcuts. With a prior Preview or Pilot test install, also compare its engine digest before and after the failed attempt. Retry with an empty writable folder containing spaces and Chinese characters. Check the program, engine, uninstaller and user data. The preflight tests initial writability, without guaranteeing rollback after later disk or permission failures.
