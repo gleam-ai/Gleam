@@ -49,11 +49,15 @@ type importTable struct {
 var scientificID = regexp.MustCompile("^[+-]?([0-9]+([.][0-9]*)?|[.][0-9]+)[Ee][+-]?[0-9]+$")
 
 // ReviewHeaders keeps the original UTF-8 heading-only API.
-func ReviewHeaders(bank, book []byte) ([][]string,error) {
- previews,err:=PreviewSources(context.Background(),bank,book,[2]SourceOptions{})
- if err!=nil{return nil,err}
- if len(previews[0].Fields)==0 || len(previews[1].Fields)==0{return nil,errors.New("choose_worksheet")}
- return [][]string{previews[0].Fields,previews[1].Fields},nil
+func ReviewHeaders(bank, book []byte) ([][]string, error) {
+	previews, err := PreviewSources(context.Background(), bank, book, [2]SourceOptions{})
+	if err != nil {
+		return nil, err
+	}
+	if len(previews[0].Fields) == 0 || len(previews[1].Fields) == 0 {
+		return nil, errors.New("choose_worksheet")
+	}
+	return [][]string{previews[0].Fields, previews[1].Fields}, nil
 }
 
 func PreviewSources(ctx context.Context, bank, book []byte, options [2]SourceOptions) ([]SourcePreview, error) {

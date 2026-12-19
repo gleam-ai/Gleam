@@ -45,10 +45,12 @@ func workbookFixture(t *testing.T, extra string, part string, data string) []byt
 	return b.Bytes()
 }
 
-func TestReviewHeaderCompatibility(t *testing.T){
- raw:=[]byte("\ufeff编号,日期,金额\n000012,2026-02-01,1\n")
- cols,err:=ReviewHeaders(raw,raw)
- if err!=nil || len(cols)!=2 || cols[0][0]!="编号" || len(cols[1])!=3{t.Fatal(cols,err)}
+func TestReviewHeaderCompatibility(t *testing.T) {
+	raw := []byte("\ufeff编号,日期,金额\n000012,2026-02-01,1\n")
+	cols, err := ReviewHeaders(raw, raw)
+	if err != nil || len(cols) != 2 || cols[0][0] != "编号" || len(cols[1]) != 3 {
+		t.Fatal(cols, err)
+	}
 }
 
 func TestReviewWorkbookEvidence(t *testing.T) {
