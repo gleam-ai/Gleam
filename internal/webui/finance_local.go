@@ -17,7 +17,7 @@ import (
 	"gleam/pkg/types"
 )
 
-//go:embed finance_local/index.html finance_local/workspace.css finance_local/workspace.js finance_local/review.html finance_local/review.css finance_local/review.js
+//go:embed finance_local/pilot.js finance_local/pilot.css finance_local/demo-bank.csv finance_local/demo-book.csv finance_local/index.html finance_local/workspace.css finance_local/workspace.js finance_local/review.html finance_local/review.css finance_local/review.js
 var localAssets embed.FS
 
 // LocalFinanceHandler serves only the isolated workspace. Do not mount the
@@ -26,20 +26,26 @@ func LocalFinanceHandler(addr string) http.Handler {
 	auth := &Server{BindAddr: addr, token: newToken()}
 	workspace := newLocalFinance()
 	mux := http.NewServeMux()
-	for endpoint, name := range map[string]string{"GET /{$}": "index.html", "GET /review": "review.html"} {
+	for endpoint, name := range map[string]string{"GET /{$}": "index.html", "GET /review": "review.html", "GET /pilot": "review.html"} {
 		mux.HandleFunc(endpoint, func(w http.ResponseWriter, r *http.Request) {
 			page, _ := localAssets.ReadFile("finance_local/" + name)
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 			html := strings.Replace(string(page), "<!--session-->", auth.tokenMeta(r), 1)
+			if endpoint == "GET /pilot" {
+				html = strings.Replace(html, "<!--pilot-->", `<link rel="stylesheet" href="/pilot.css"><script src="/pilot.js" defer></script>`, 1)
+			}
 			html = strings.ReplaceAll(html, "__LIMIT__", strconv.Itoa(finance.LocalCSVLimit))
 			html = strings.ReplaceAll(html, "__RECORDS__", strconv.Itoa(finance.ReviewRecordLimit))
 			_, _ = io.WriteString(w, html)
 		})
 	}
-	for _, name := range []string{"workspace.css", "workspace.js", "review.css", "review.js"} {
+	for _, name := range []string{"workspace.css", "workspace.js", "review.css", "review.js", "pilot.css", "pilot.js", "demo-bank.csv", "demo-book.csv"} {
 		mux.HandleFunc("GET /"+name, func(w http.ResponseWriter, r *http.Request) {
 			asset, _ := localAssets.ReadFile("finance_local/" + name)
-			if strings.HasSuffix(name, ".js") {
+			if strings.HasSuffix(name, ".csv") {
+				w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+				w.Header().Set("Content-Disposition", "attachment; filename="+name)
+			} else if strings.HasSuffix(name, ".js") {
 				w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
 			} else {
 				w.Header().Set("Content-Type", "text/css; charset=utf-8")
