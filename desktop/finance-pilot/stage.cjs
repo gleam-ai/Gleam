@@ -58,6 +58,7 @@ write('builder.json', {
     icon: path.resolve(__dirname, '../../assets/gleam.ico'),
   },
   nsis: {
+    include: path.resolve(__dirname, 'target.nsh'),
     artifactName: 'Gleam-Finance-Pilot-Setup.exe',
     deleteAppDataOnUninstall: false,
     allowToChangeInstallationDirectory: true,
