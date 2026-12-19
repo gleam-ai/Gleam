@@ -123,7 +123,7 @@ func printUsage() {
   gleam app      [flags]              桌面端应用模式：引擎 + 应用窗口（关闭窗口即退出）
   gleam serve    [flags]              启动 JSON-RPC stdio 服务（编辑器插件接入入口）
   gleam webui    [flags]              启动 Web UI 服务（默认 127.0.0.1:8787，不开窗口）
-  gleam finance-local                  启动独立的本机对账页，手动选择两份 CSV，不使用模型
+  gleam finance-local                  启动独立的本机对账页，选择 CSV 或 XLSX，不使用模型
   gleam goal "目标" [flags]            在命令行执行一个目标
   gleam tools                          列出全部已注册工具
   gleam rules   [flags]                规则集回查：版本指纹、每条规则的适用范围、某场景实际生效的规则
