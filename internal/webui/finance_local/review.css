@@ -687,3 +687,23 @@ summary {
     margin-top: 10px;
   }
 }
+
+.source-preview {
+  max-width: 100%;
+  margin: 12px 0;
+}
+.source-preview > div {
+  overflow: auto;
+  max-height: 160px;
+}
+.source-preview table {
+  width: max-content;
+  min-width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.source-preview td {
+  white-space: nowrap;
+  max-width: 20rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
