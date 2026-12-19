@@ -43,6 +43,11 @@ func TestLocalFinanceReviewContracts(t *testing.T) {
 	if bytes.Contains(call(h, input, 200), []byte("CANARY")) {
 		t.Fatal("row data included in heading preview")
 	}
+	input.Preview = true
+	if !bytes.Contains(call(h, input, 200), []byte("CANARY")) {
+		t.Fatal("explicit local preview missing")
+	}
+	input.Preview = false
 	input.Plan = &finance.ReviewPlan{Bank: m, Book: m}
 	input.Confirm = false
 	call(h, input, 403)

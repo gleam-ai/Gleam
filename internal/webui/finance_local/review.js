@@ -24,6 +24,9 @@ let dark = matchMedia('(prefers-color-scheme: dark)').matches;
 let stage = 0,
   files = [],
   columns,
+  previews = [],
+  imports = [{}, {}],
+  previewEnabled = false,
   plan,
   report,
   receipt,
@@ -69,6 +72,10 @@ const states = () => ({
 });
 function explain(code) {
   const reasons = {
+    ambiguous_reference: [
+      '请将原始编号保存为文本，避免数值或科学计数法丢失精度',
+      'Check the original ID and store it as text',
+    ],
     invalid_date: ['日期无效', 'Invalid date'],
     invalid_split: ['双列金额格式或符号异常', 'Invalid split amounts'],
     invalid_amount: ['金额格式无效', 'Invalid amount'],
@@ -189,21 +196,111 @@ function header() {
     )
     .join('<i></i>');
 }
+function importControls(i) {
+  const source = imports[i],
+    sheets = previews[i]?.worksheets;
+  const workbook = sheets || /[.]xlsx$/i.test(files[i]?.name || '');
+  const format = workbook
+    ? sheets
+      ? '<label>' +
+        lang('工作表', 'Worksheet') +
+        '<select id="sheet' +
+        i +
+        '">' +
+        options(
+          Object.fromEntries([
+            ['', lang('请选择工作表', 'Select worksheet')],
+            ...sheets.map((name) => [name, name]),
+          ]),
+          source.worksheet || '',
+        ) +
+        '</select></label>'
+      : '<p>' +
+        lang(
+          '读取后选择工作表，不执行公式。',
+          'Read to choose a sheet. Formulas are never executed.',
+        ) +
+        '</p>'
+    : '<label>' +
+      lang('CSV 编码', 'CSV encoding') +
+      '<select id="encoding' +
+      i +
+      '">' +
+      options(
+        { '': 'UTF-8 / BOM', gbk: 'GBK', gb18030: 'GB18030' },
+        source.encoding || '',
+      ) +
+      '</select></label>';
+  return (
+    '<div class="fields">' +
+    format +
+    '<label>' +
+    lang('表头行号', 'Header row') +
+    '<input type="number" id="headerLine' +
+    i +
+    '" min="1" max="1048576" placeholder="' +
+    lang('首个非空行', 'First nonempty row') +
+    '" value="' +
+    escapeText(source.header_line || '') +
+    '"></label></div>'
+  );
+}
+function sample(i) {
+  const p = previews[i];
+  if (!p) return '';
+  const summary =
+    escapeText(p.format) +
+    (imports[i].worksheet ? ' · ' + escapeText(imports[i].worksheet) : '');
+  const serial =
+    p.format === 'XLSX'
+      ? '<label><input id="serial' +
+        i +
+        '" type="checkbox" ' +
+        (imports[i].serial_dates ? 'checked' : '') +
+        '>' +
+        lang(
+          '数字日期为 Excel 序列号（仅整日）',
+          'Use whole-day Excel serial dates',
+        ) +
+        '</label>'
+      : '';
+  if (!p.sample) return '<p class="muted">' + summary + '</p>' + serial;
+  const cells = (row) =>
+    row.map((v) => '<td>' + escapeText(v) + '</td>').join('');
+  return (
+    '<details class="source-preview" open><summary>' +
+    summary +
+    ' · ' +
+    lang('本机预览 · 最多 3 行', 'Local preview · up to 3 rows') +
+    '</summary><div><table><thead><tr><th>#</th>' +
+    cells(p.fields) +
+    '</tr></thead><tbody>' +
+    p.sample
+      .map((r, j) => '<tr><th>' + p.lines[j] + '</th>' + cells(r) + '</tr>')
+      .join('') +
+    '</tbody></table></div></details>' +
+    serial
+  );
+}
 function start() {
   const fileField = (i) =>
     '<section class="sheet pad"><span class="eyebrow">0' +
     (i + 1) +
-    '　/　CSV</span><h2 class="file-title">' +
+    '　/　CSV · XLSX</span><h2 class="file-title">' +
     sideName(i ? 'book' : 'bank') +
     '</h2><label>' +
-    lang('只读原件 · UTF-8 / BOM', 'Read-only original · UTF-8 / BOM') +
-    '<input type="file" accept=".csv" id="src' +
+    lang('只读原件', 'Read-only original') +
+    '<input type="file" accept=".csv,.xlsx" id="src' +
     i +
     '"  /></label><p class="muted" id="fn' +
     i +
     '">' +
     escapeText(files[i]?.name || '') +
-    '</p></section>';
+    '</p><div id="import' +
+    i +
+    '">' +
+    importControls(i) +
+    '</div></section>';
   screenPanel.innerHTML =
     '<section class="step"><div class="split">' +
     fileField(0) +
@@ -212,10 +309,17 @@ function start() {
     lang('本次授权范围', 'Access for this task') +
     '</h2><p>' +
     lang(
-      `每份 CSV 最多 2 MiB、${maxRows} 条记录。仅通过本机回环处理，不自动保存。`,
-      `Up to 2 MiB and ${maxRows} records per CSV. Loopback only. No automatic storage.`,
+      `每份文件最多 2 MiB、${maxRows} 条记录。仅通过本机回环处理，不自动保存。`,
+      `Up to 2 MiB and ${maxRows} records per file. Loopback only. No automatic storage.`,
     ) +
-    '</p><label><input type="checkbox" id="allow" />' +
+    '</p><label><input type="checkbox" id="preview" ' +
+    (previewEnabled ? 'checked' : '') +
+    '>' +
+    lang(
+      '在本机显示前 3 行原始数据（含明文）',
+      'Show the first 3 unmasked rows locally',
+    ) +
+    '</label><label><input type="checkbox" id="allow" />' +
     lang(
       '允许本次读取、核对及复核时重新校验这两份原件',
       'Allow local reading, reconciliation and rechecking these two files for this task',
@@ -277,7 +381,9 @@ function mapping(i) {
     sideName(i ? 'book' : 'bank') +
     '</h2><small>' +
     escapeText(files[i]?.name || '') +
-    '</small></div><div class="fields section">' +
+    '</small></div>' +
+    sample(i) +
+    '<div class="fields section">' +
     select('date', lang('交易日期', 'Date')) +
     select(
       'reference',
@@ -352,6 +458,35 @@ function problem(reason) {
   const line = raw.match(/_([0-9]+)$/);
   const suffix =
     side && line ? ' ' + lang('行或记录 ', 'line or record ') + line[1] : '';
+  const fixes = {
+    choose_encoding: [
+      '编码不符，请核实并选择 UTF-8、GBK 或 GB18030。',
+      'Check encoding and select UTF-8, GBK or GB18030.',
+    ],
+    choose_worksheet: ['请选择工作表。', 'Choose a worksheet.'],
+    active_xlsx: [
+      '工作簿含公式、宏、链接或不支持的对象。请另存仅含值的副本。',
+      'Formulas, macros, links or objects detected. Save a values-only copy.',
+    ],
+    invalid_xlsx: [
+      '工作簿无法安全读取，请另存为标准 XLSX 或 CSV。',
+      'Save a plain XLSX or CSV copy and retry.',
+    ],
+    xlsx_limit: [
+      '工作簿展开超过限制，请按期拆分。',
+      'Workbook expansion limit reached. Split by period.',
+    ],
+    table_limit: [
+      '表格展开超过限制，请减少行列。',
+      'Table too large. Reduce the number of rows or columns.',
+    ],
+    repeated_header: [
+      '重复表头，请移除文件副本中的重复行。',
+      'Repeated header. Remove it from a copy.',
+    ],
+  };
+  const fix = fixes[raw.replace(/^(bank|book)_/, '').replace(/_[0-9]+$/, '')];
+  if (Array.isArray(fix)) return side + lang(...fix) + suffix;
   if (raw.includes('review_limit_')) {
     return (
       side +
@@ -898,6 +1033,8 @@ async function send(nextPlan, saved, resume = false, csvDigest) {
         book,
         confirm: true,
         plan: nextPlan,
+        imports: nextPlan ? undefined : imports,
+        preview: !nextPlan && previewEnabled,
         csv_digest: csvDigest,
       }),
     });
@@ -951,6 +1088,17 @@ async function send(nextPlan, saved, resume = false, csvDigest) {
     }
     receipt = data.run_id;
     if (!nextPlan) {
+      previews = data.previews;
+      if (previews.some((p) => !p.fields)) {
+        render();
+        notify(
+          lang(
+            '请选择工作表并重新确认读取。',
+            'Select worksheets and confirm access again.',
+          ),
+        );
+        return;
+      }
       columns = data.columns;
       stage = 1;
     } else {
@@ -984,6 +1132,9 @@ function clearState() {
   busy = undefined;
   files = [];
   columns = undefined;
+  previews = [];
+  imports = [{}, {}];
+  previewEnabled = false;
   maps = [{}, {}];
   plan = undefined;
   report = undefined;
@@ -1109,8 +1260,8 @@ async function act(k, target) {
     modal(
       lang('本地处理范围', 'Local processing'),
       lang(
-        '仅在当前本机服务与浏览器之间传输两份 CSV。未接入模型、会话历史、MCP 或网络工具。请检查浏览器扩展和下载目录同步设置。',
-        'Only the browser and this local service handle the selected CSVs. No model, chat history, MCP or network tools. Check extensions and download sync.',
+        '仅在当前本机服务与浏览器之间传输两份资料。未接入模型、会话历史、MCP 或网络工具。请检查浏览器扩展和下载目录同步设置。',
+        'Only the browser and this local service handle the selected files. No model, chat history, MCP or network tools. Check extensions and download sync.',
       ) + (receipt ? '\nID ' + receipt : ''),
     );
     return;
@@ -1169,18 +1320,23 @@ async function act(k, target) {
     }
     if (
       files.some(
-        (f) =>
-          !f.size || f.size > limit || !f.name.toLowerCase().endsWith('.csv'),
+        (f) => !f.size || f.size > limit || !/[.](csv|xlsx)$/i.test(f.name),
       )
     ) {
       notify(
         lang(
-          '请选择两份非空 CSV，每份最多 2 MiB。',
-          'Select nonempty CSV files up to 2 MiB each.',
+          '请选择两份非空 CSV 或 XLSX，每份最多 2 MiB。',
+          'Select nonempty CSV or XLSX files up to 2 MiB each.',
         ),
         true,
       );
       return;
+    }
+    for (const i of [0, 1]) {
+      const h = el('headerLine' + i);
+      if (!h.reportValidity()) return;
+      if (h.value) imports[i].header_line = Number(h.value);
+      else delete imports[i].header_line;
     }
     await send(null);
     return;
@@ -1195,6 +1351,10 @@ async function act(k, target) {
         true,
       );
       return;
+    }
+    for (const i of [0, 1]) {
+      if (Object.keys(imports[i]).length) maps[i].import = { ...imports[i] };
+      else delete maps[i].import;
     }
     await send({ bank: maps[0], book: maps[1] });
     return;
@@ -1346,9 +1506,32 @@ document.addEventListener('change', (e) => {
   if (t.id === 'src0' || t.id === 'src1') {
     const i = Number(t.id.slice(-1));
     files[i] = t.files[0];
+    imports[i] = {};
+    previews[i] = undefined;
+    el('import' + i).innerHTML = importControls(i);
     el('fn' + i).textContent = files[i]?.name || '';
     el('allow').checked = false;
     notify('');
+  }
+  if (t.id === 'preview') previewEnabled = t.checked;
+  const control = /^(sheet|encoding|serial|headerLine)([01])$/.exec(t.id);
+  if (control) {
+    const i = Number(control[2]);
+    if (control[1] === 'serial') {
+      if (t.checked) imports[i].serial_dates = true;
+      else delete imports[i].serial_dates;
+      el('mapped').checked = false;
+    } else {
+      const key = {
+        sheet: 'worksheet',
+        encoding: 'encoding',
+        headerLine: 'header_line',
+      }[control[1]];
+      if (t.value)
+        imports[i][key] = key === 'header_line' ? Number(t.value) : t.value;
+      else delete imports[i][key];
+      el('allow').checked = false;
+    }
   }
   if (t.id === 'filter') {
     filter = t.value;

@@ -86,11 +86,13 @@ func newLocalFinance() *localFinance {
 }
 
 type localFinanceRequest struct {
-	Bank      []byte              `json:"bank"`
-	Book      []byte              `json:"book"`
-	Confirm   bool                `json:"confirm"`
-	CSVDigest string              `json:"csv_digest,omitempty"`
-	Plan      *finance.ReviewPlan `json:"plan,omitempty"`
+	Preview   bool                     `json:"preview,omitempty"`
+	Imports   [2]finance.SourceOptions `json:"imports,omitempty"`
+	Bank      []byte                   `json:"bank"`
+	Book      []byte                   `json:"book"`
+	Confirm   bool                     `json:"confirm"`
+	CSVDigest string                   `json:"csv_digest,omitempty"`
+	Plan      *finance.ReviewPlan      `json:"plan,omitempty"`
 }
 
 type localFinanceReport struct {
@@ -135,7 +137,7 @@ func (s *localFinance) run(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	if (!isReview && input.Plan != nil) || (input.CSVDigest != "" && (!isReview || input.Plan == nil)) {
+	if ((!isReview || input.Plan != nil) && (input.Preview || input.Imports != [2]finance.SourceOptions{})) || (!isReview && input.Plan != nil) || (input.CSVDigest != "" && (!isReview || input.Plan == nil)) {
 		record("denied", "invalid")
 		writeErr(w, http.StatusBadRequest, "请选择逐笔复核入口")
 		return
@@ -160,12 +162,20 @@ func (s *localFinance) run(w http.ResponseWriter, r *http.Request) {
 	var result *finance.Result
 	var review *finance.ReviewReport
 	var cols [][]string
+	var previews []finance.SourcePreview
 	var err error
 	switch {
 	case !isReview:
 		result, err = finance.ReconcileBytes(r.Context(), input.Bank, input.Book)
 	case input.Plan == nil:
-		cols, err = finance.ReviewHeaders(input.Bank, input.Book)
+		previews, err = finance.PreviewSources(r.Context(), input.Bank, input.Book, input.Imports)
+		for i, p := range previews {
+			if !input.Preview {
+				previews[i].Sample = nil
+				previews[i].Lines = nil
+			}
+			cols = append(cols, p.Fields)
+		}
 	default:
 		var report finance.ReviewReport
 		report, err = finance.Review(r.Context(), input.Bank, input.Book, *input.Plan)
@@ -206,12 +216,13 @@ func (s *localFinance) run(w http.ResponseWriter, r *http.Request) {
 	slices.Reverse(audit)
 	if isReview {
 		writeJSON(w, http.StatusOK, struct {
-			Workspace string                `json:"workspace"`
-			RunID     string                `json:"run_id"`
-			Columns   [][]string            `json:"columns,omitempty"`
-			Report    *finance.ReviewReport `json:"report,omitempty"`
-			Audit     []safety.AuditEntry   `json:"audit"`
-		}{s.id, id, cols, review, audit})
+			Workspace string                  `json:"workspace"`
+			RunID     string                  `json:"run_id"`
+			Previews  []finance.SourcePreview `json:"previews,omitempty"`
+			Columns   [][]string              `json:"columns,omitempty"`
+			Report    *finance.ReviewReport   `json:"report,omitempty"`
+			Audit     []safety.AuditEntry     `json:"audit"`
+		}{s.id, id, previews, cols, review, audit})
 		return
 	}
 	writeJSON(w, http.StatusOK, localFinanceReport{Workspace: s.id, RunID: id, Result: result, Audit: audit})

@@ -1,39 +1,37 @@
 package finance
 
 import (
-	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/csv"
+
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"io"
+
 	"math"
 	"regexp"
 	"strings"
-	"unicode/utf8"
 
 	"gleam/internal/tools/ledgercsv"
-	"gleam/internal/tools/toolutil"
 )
 
 // Mapping is explicit on each side. For debit_credit the operator assigns the
 // incoming and outgoing columns independently of the labels in the file.
 type Mapping struct {
-	Format        string `json:"format"`
-	Currency      string `json:"currency"`
-	CurrencyField string `json:"currency_field,omitempty"`
-	Reference     string `json:"reference,omitempty"`
-	Date          string `json:"date"`
-	Amount        string `json:"amount,omitempty"`
-	Direction     string `json:"direction,omitempty"`
-	InLabel       string `json:"in_label,omitempty"`
-	OutLabel      string `json:"out_label,omitempty"`
-	Incoming      string `json:"incoming,omitempty"`
-	Outgoing      string `json:"outgoing,omitempty"`
-	Party         string `json:"party,omitempty"`
-	Memo          string `json:"memo,omitempty"`
+	Import        *SourceOptions `json:"import,omitempty"`
+	Format        string         `json:"format"`
+	Currency      string         `json:"currency"`
+	CurrencyField string         `json:"currency_field,omitempty"`
+	Reference     string         `json:"reference,omitempty"`
+	Date          string         `json:"date"`
+	Amount        string         `json:"amount,omitempty"`
+	Direction     string         `json:"direction,omitempty"`
+	InLabel       string         `json:"in_label,omitempty"`
+	OutLabel      string         `json:"out_label,omitempty"`
+	Incoming      string         `json:"incoming,omitempty"`
+	Outgoing      string         `json:"outgoing,omitempty"`
+	Party         string         `json:"party,omitempty"`
+	Memo          string         `json:"memo,omitempty"`
 }
 
 type Entry struct {
@@ -181,49 +179,23 @@ func (m Mapping) amount(value func(string) string) (int64, string) {
 	return n, ""
 }
 
-// ReviewHeaders exposes only validated headings until a mapping is chosen.
-func ReviewHeaders(bank, book []byte) ([][]string, error) {
-	out := make([][]string, 2)
-	for i, data := range [][]byte{bank, book} {
-		_, h, err := mappedReader(data)
-		if err != nil {
-			return nil, fmt.Errorf("%s_%w", []string{"bank", "book"}[i], err)
-		}
-		out[i] = h
-	}
-	return out, nil
-}
-
-func mappedReader(data []byte) (*csv.Reader, []string, error) {
-	if len(data) == 0 || len(data) > LocalCSVLimit || !utf8.Valid(data) || bytes.IndexByte(data, 0) >= 0 {
-		return nil, nil, errors.New("invalid_csv")
-	}
-	reader := csv.NewReader(bytes.NewReader(bytes.TrimPrefix(data, []byte("\ufeff"))))
-	header, err := reader.Read()
-	if err != nil || len(header) > 256 {
-		return nil, nil, errors.New("invalid_header")
-	}
-	if toolutil.CheckDuplicateHeaders(header) != nil {
-		return nil, nil, errors.New("duplicate_header")
-	}
-	for i, raw := range header {
-		header[i] = strings.TrimSpace(raw)
-		if header[i] == "" || len(header[i]) > 200 {
-			return nil, nil, errors.New("invalid_header")
-		}
-	}
-	return reader, header, nil
-}
-
 // ReviewRecordLimit bounds the per-record expansion into evidence and report data.
 // The byte limit alone admits hundreds of thousands of near-empty rows.
 const ReviewRecordLimit = 20000
 
 func readSheet(ctx context.Context, data []byte, m Mapping) (Sheet, error) {
 	var sheet Sheet
-	reader, header, err := mappedReader(data)
+	var opt SourceOptions
+	if m.Import != nil {
+		opt = *m.Import
+	}
+	table, err := loadTable(ctx, data, opt)
+	header := table.preview.Fields
 	if err != nil {
 		return sheet, err
+	}
+	if len(header) == 0 {
+		return sheet, errors.New("choose_worksheet")
 	}
 	sum := sha256.Sum256(data)
 	sheet.Source = InputInfo{SHA256: hex.EncodeToString(sum[:]), Bytes: int64(len(data))}
@@ -238,21 +210,11 @@ func readSheet(ctx context.Context, data []byte, m Mapping) (Sheet, error) {
 			sheet.Fields = append(sheet.Fields, name)
 		}
 	}
-	for {
+	for _, src := range table.rows {
 		if err := ctx.Err(); err != nil {
 			return sheet, err
 		}
-		row, err := reader.Read()
-		if err == io.EOF {
-			break
-		}
-		if err != nil {
-			return sheet, fmt.Errorf("invalid_record_%d", sheet.Source.Rows+2)
-		}
-		if sheet.Source.Rows >= ReviewRecordLimit {
-			return Sheet{}, fmt.Errorf("review_limit_%d", ReviewRecordLimit)
-		}
-		line, _ := reader.FieldPos(0)
+		row, line := src.values, src.line
 		sheet.Source.Rows++
 		value := func(field string) string {
 			if field == "" {
@@ -267,9 +229,15 @@ func readSheet(ctx context.Context, data []byte, m Mapping) (Sheet, error) {
 		for _, name := range sheet.Fields {
 			item.Original = append(item.Original, row[ix[name]])
 		}
-		item.Date, err = normalizeDate(value(m.Date))
+		if opt.SerialDates && src.numeric[ix[m.Date]] {
+			item.Date, err = serialDate(value(m.Date), table.epoch1904)
+		} else {
+			item.Date, err = normalizeDate(value(m.Date))
+		}
 		if err != nil {
 			item.Problem = "invalid_date"
+		} else if m.Reference != "" && (scientificID.MatchString(item.Reference) || src.numeric[ix[m.Reference]]) {
+			item.Problem = "ambiguous_reference"
 		} else {
 			item.Cents, item.Problem = m.amount(value)
 		}
