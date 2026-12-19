@@ -1,5 +1,7 @@
 # Reconcile two CSV files locally
 
+For the guided desk, open `/pilot` on the same listener. See the [中文试点指南](finance-pilot.zh-CN.md) for paired sample files, mapping, review and recovery. The steps below describe the compact CSV page at `/`.
+
 Run `gleam finance-local` from a terminal on the same computer. Open the printed loopback URL in a trusted browser. The port changes on each launch. Stop the listener with Ctrl+C.
 
 1. Select one bank statement and one ledger. Use UTF-8 CSV with a header, a shared transaction reference, dates and signed decimal amounts. Check that both sides use the same currency, period and direction convention.

@@ -19,6 +19,14 @@ const button = (name, title, css = '', disabled = false) =>
   title +
   '</button>';
 
+const desk =
+  location.pathname === '/pilot'
+    ? window.createFinanceDesk({ lang, button })
+    : null;
+let view = desk ? 'home' : 'task';
+let demo = false;
+let generation = 0;
+if (desk) document.body.classList.add('pilot');
 let english = navigator.language.startsWith('en');
 let dark = matchMedia('(prefers-color-scheme: dark)').matches;
 let stage = 0,
@@ -159,6 +167,22 @@ function header() {
       dark ? lang('浅色', 'Light') : lang('深色', 'Dark'),
       'link',
     );
+  if (desk) {
+    document.body.dataset.view = view;
+    el('tools').insertAdjacentHTML(
+      'afterbegin',
+      view === 'home'
+        ? ''
+        : button('desk-home', lang('工作台', 'Home'), 'link', !!busy),
+    );
+    if (view !== 'task') {
+      el('title').innerHTML = busy
+        ? button('cancel', lang('取消执行', 'Cancel'))
+        : '';
+      $('nav').innerHTML = '';
+      return;
+    }
+  }
   el('title').innerHTML =
     '<div class="spread"><div><h1>' +
     lang('银行流水与账簿核对', 'Bank reconciliation') +
@@ -173,7 +197,10 @@ function header() {
     '</small></div><div class="group">' +
     (busy
       ? button('cancel', lang('取消执行', 'Cancel run'), 'primary')
-      : (stage ? button('reset', lang('清空任务', 'Clear task')) : '') +
+      : (stage || desk ? button('reset', lang('清空任务', 'Clear task')) : '') +
+        (stage === 2 && desk
+          ? button('export', lang('保存进度', 'Save progress'))
+          : '') +
         (stage === 2
           ? button('report', lang('预览报告', 'Preview report'), 'primary')
           : '')) +
@@ -290,9 +317,8 @@ function start() {
     sideName(i ? 'book' : 'bank') +
     '</h2><label>' +
     lang('只读原件', 'Read-only original') +
-    '<input type="file" accept=".csv,.xlsx" id="src' +
-    i +
-    '"  /></label><p class="muted" id="fn' +
+    (demo ? '' : '<input type="file" accept=".csv,.xlsx" id="src' + i + '">') +
+    '</label><p class="muted" id="fn' +
     i +
     '">' +
     escapeText(files[i]?.name || '') +
@@ -302,6 +328,14 @@ function start() {
     importControls(i) +
     '</div></section>';
   screenPanel.innerHTML =
+    (demo
+      ? '<p class="note">' +
+        lang(
+          '虚构示例已载入。确认读取后，请检查示例映射。账簿借方为流入、贷方为流出。',
+          'Sample files loaded. Check the suggested mappings. Debit is incoming in this sample.',
+        ) +
+        '</p>'
+      : '') +
     '<section class="step"><div class="split">' +
     fileField(0) +
     fileField(1) +
@@ -616,7 +650,25 @@ function balances() {
       lang('待复核行 / 异常行', 'Pending / invalid rows'),
       report.pending_rows + ' / ' + report.invalid_rows,
     ) +
-    '</dl>'
+    '</dl>' +
+    (desk ? reviewProgress() : '')
+  );
+}
+function reviewProgress() {
+  const count = report.bank.entries.length + report.book.entries.length;
+  const open = report.pending_rows + report.invalid_rows;
+  return (
+    '<div class="review-progress"><progress max="' +
+    count +
+    '" value="' +
+    (count - open) +
+    '"></progress><span>' +
+    lang('已处理 ', 'Reviewed ') +
+    (count - open) +
+    ' / ' +
+    count +
+    lang(' 行', ' rows') +
+    '</span></div>'
   );
 }
 function matchesSearch(row) {
@@ -964,6 +1016,11 @@ function reportScreen() {
 }
 function render() {
   header();
+  if (desk && view !== 'task') {
+    screenPanel.innerHTML = desk.panel(view);
+    screenPanel.inert = !!busy;
+    return;
+  }
   [start, mapScreen, reviewScreen, reportScreen][stage]();
   screenPanel.inert = !!busy;
 }
@@ -1080,7 +1137,13 @@ async function send(nextPlan, saved, resume = false, csvDigest) {
         return;
       }
       // Only the recomputed response may replace an empty review.
-      if (report.decisions.length) return;
+      if (report?.decisions.length) return;
+      if (!report) {
+        view = 'task';
+        maps = [data.report.bank.mapping, data.report.book.mapping];
+        imports = maps.map((m) => m.import || {});
+        columns = undefined;
+      }
       filter = 'attention';
       search = '';
       show = false;
@@ -1127,9 +1190,139 @@ async function send(nextPlan, saved, resume = false, csvDigest) {
     }
   }
 }
+async function parseReport(file) {
+  if (!file?.size || file.size > 128 * 1024 * 1024) throw new Error('report');
+  const saved = JSON.parse(await file.text());
+  if (
+    typeof saved?.source_id !== 'string' ||
+    !saved.source_id ||
+    !Array.isArray(saved.decisions) ||
+    saved.decisions.length > 4000 ||
+    JSON.stringify(saved.decisions).length > 900000
+  )
+    throw new Error('report');
+  return saved;
+}
+async function openHistory() {
+  const savedFile = el('restore0').files[0];
+  const originals = [el('restore1').files[0], el('restore2').files[0]];
+  if (
+    !savedFile ||
+    originals.some((f) => !f || !f.size || f.size > limit) ||
+    !el('restoreAllow').checked
+  ) {
+    notify(
+      lang(
+        '请选择进度 JSON 和两份原件，检查大小并确认读取。',
+        'Select a JSON report and two originals, check their sizes and approve access.',
+      ),
+      true,
+    );
+    return;
+  }
+  const token = ++generation;
+  try {
+    const saved = await parseReport(savedFile);
+    if (
+      token !== generation ||
+      busy ||
+      view !== 'history' ||
+      el('restore0').files[0] !== savedFile ||
+      originals.some((file, i) => el('restore' + (i + 1)).files[0] !== file) ||
+      !el('restoreAllow').checked
+    )
+      return;
+    files = originals;
+    await send(
+      {
+        bank: saved.bank.mapping,
+        book: saved.book.mapping,
+        source_id: saved.source_id,
+        decisions: saved.decisions,
+      },
+      saved,
+      true,
+    );
+  } catch {
+    if (token === generation)
+      notify(
+        lang(
+          '进度文件无法读取。请选择本应用导出的 JSON。',
+          'Use a JSON progress report exported by Gleam.',
+        ),
+        true,
+      );
+  } finally {
+    if (token === generation && !report) files = [];
+  }
+}
+
+async function loadExample() {
+  const token = ++generation;
+  const ctl = new AbortController();
+  busy = ctl;
+  header();
+  screenPanel.inert = true;
+  try {
+    const samples = await Promise.all(
+      ['bank', 'book'].map(async (side) => {
+        const name = 'demo-' + side + '.csv';
+        const response = await fetch('/' + name, {
+          cache: 'no-store',
+          redirect: 'error',
+          signal: ctl.signal,
+        });
+        if (!response.ok) throw new Error('sample');
+        return new File([await response.blob()], name, { type: 'text/csv' });
+      }),
+    );
+    if (ctl.signal.aborted || token !== generation) return;
+    files = samples;
+    demo = true;
+    view = 'task';
+    maps = [
+      {
+        date: '日期',
+        reference: '参考号',
+        format: 'signed',
+        amount: '交易金额',
+        currency: 'CNY',
+        currency_field: '币种',
+        party: '交易对方',
+        memo: '备注',
+      },
+      {
+        date: '过账日',
+        reference: '凭证号',
+        format: 'debit_credit',
+        incoming: '借方',
+        outgoing: '贷方',
+        currency: 'CNY',
+        party: '客户',
+        memo: '摘要',
+      },
+    ];
+    notify('');
+  } catch {
+    if (!ctl.signal.aborted)
+      notify(
+        lang('示例载入失败，请重试。', 'Sample load failed. Try again.'),
+        true,
+      );
+  } finally {
+    if (busy === ctl) {
+      busy = undefined;
+      render();
+    }
+  }
+}
+
 function clearState() {
   busy?.abort();
   busy = undefined;
+  generation++;
+  demo = false;
+  view = desk ? 'home' : 'task';
   files = [];
   columns = undefined;
   previews = [];
@@ -1146,6 +1339,7 @@ function clearState() {
   show = false;
   selected = 'bank:2';
   if (dialog.open) dialog.close();
+  dialog.replaceChildren();
   dialogAction = undefined;
   notify('');
   render();
@@ -1242,8 +1436,10 @@ async function act(k, target) {
     return;
   }
   if (k === 'cancel') {
+    generation++;
     busy?.abort();
     busy = undefined;
+    if (view === 'history') files = [];
     screenPanel.inert = false;
     header();
     notify(
@@ -1267,6 +1463,40 @@ async function act(k, target) {
     return;
   }
   if (busy) return;
+  if (desk && k.startsWith('desk-')) {
+    const to = k.slice(5);
+    if (to === 'diagnose') {
+      window.gleamLocalModel?.open();
+      return;
+    }
+    if (to === 'home' && (report || files.length || view === 'history')) {
+      modal(
+        lang('返回工作台？', 'Return home?'),
+        lang(
+          '未保存的复核和当前选取的文件将从本页移除。',
+          'This clears selected files and unsaved progress.',
+        ),
+        clearState,
+        lang('清空并返回', 'Clear and return'),
+      );
+      return;
+    }
+    if (to === 'replay') {
+      await openHistory();
+      return;
+    }
+    if (to === 'demo') {
+      await loadExample();
+      return;
+    }
+    if (['start', 'history', 'home', 'model', 'local'].includes(to)) {
+      view = to === 'start' ? 'task' : to;
+      notify('');
+      render();
+      window.scrollTo(0, 0);
+    }
+    return;
+  }
   if (k === 'language') {
     english = !english;
     notify('');
@@ -1384,19 +1614,10 @@ async function act(k, target) {
     if (stage !== 3 || (resume && report.decisions.length)) return;
     const f = el('verify').files[0];
     try {
-      if (!f || f.size > 128 * 1024 * 1024) throw new Error('report');
       const old = report;
-      const saved = JSON.parse(await f.text());
+      const saved = await parseReport(f);
       if (report !== old || busy || dialog.open || el('verify')?.files[0] !== f)
         return;
-      if (
-        typeof saved?.source_id !== 'string' ||
-        !saved.source_id ||
-        !Array.isArray(saved.decisions) ||
-        saved.decisions.length > 4000 ||
-        JSON.stringify(saved.decisions).length > 900000
-      )
-        throw new Error('report');
       const replay = () =>
         send(
           { ...plan, source_id: saved.source_id, decisions: saved.decisions },
@@ -1513,6 +1734,8 @@ document.addEventListener('change', (e) => {
     el('allow').checked = false;
     notify('');
   }
+  if (t.id.startsWith('restore') && t.id !== 'restoreAllow')
+    el('restoreAllow').checked = false;
   if (t.id === 'preview') previewEnabled = t.checked;
   const control = /^(sheet|encoding|serial|headerLine)([01])$/.exec(t.id);
   if (control) {
