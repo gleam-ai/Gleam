@@ -79,9 +79,14 @@ export interface UpdaterHost {
   upstream: () => { addr: string; token: string } | null;
 }
 
-export function installUpdater(host: UpdaterHost): void {
+export function installUpdater(
+  host: UpdaterHost,
+  platform = process.platform,
+): void {
+  // The ad-hoc Mac DMG has no signed update feed. Keep IPC available.
   const supported =
-    app.isPackaged && (process.platform !== 'linux' || !!process.env.APPIMAGE);
+    app.isPackaged &&
+    (platform === 'win32' || (platform === 'linux' && !!process.env.APPIMAGE));
   if (!supported)
     log('this build cannot replace itself in place: checks stay off');
 
@@ -161,7 +166,7 @@ export function installUpdater(host: UpdaterHost): void {
         log('sidecar did not stop; refusing to start the installer');
         return { ok: false, error: 'backend still running' };
       }
-      if (process.platform === 'win32') {
+      if (platform === 'win32') {
         // Keep our own spawn instead of quitAndInstall() (its elevate.exe path
         // corrupted the sidecar on NSIS builds), but pass --updated so NSIS
         // treats this as an in-place update rather than a fresh install.

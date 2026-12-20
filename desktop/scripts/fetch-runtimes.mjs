@@ -161,13 +161,15 @@ const UV_TRIPLE = {
 };
 
 async function fetchUV() {
-  const rel = JSON.parse(
-    (
-      await get('https://api.github.com/repos/astral-sh/uv/releases/latest')
-    ).toString('utf8'),
-  );
-  const version =
-    process.env.UV_VERSION || String(rel.tag_name || '').replace(/^v/, '');
+  let version = process.env.UV_VERSION;
+  if (!version) {
+    const rel = JSON.parse(
+      (
+        await get('https://api.github.com/repos/astral-sh/uv/releases/latest')
+      ).toString('utf8'),
+    );
+    version = String(rel.tag_name || '').replace(/^v/, '');
+  }
   if (!version) throw new Error('拿不到 uv 的最新版本号');
   const dst = join(outDir, 'uv');
   if (reusable(prev.uv, version, [join(dst, 'uv.exe'), join(dst, 'uv')])) {
@@ -179,14 +181,18 @@ async function fetchUV() {
   const base = `https://github.com/astral-sh/uv/releases/download/${version}`;
   const asset =
     platform === 'win32' ? `uv-${triple}.zip` : `uv-${triple}.tar.gz`;
-  const wantRaw = (await cached(`${base}/${asset}.sha256`, `${asset}.sha256`))
+  // uv's filenames omit the version. Keep both cache entries tied to the release.
+  const cacheName = `${version}-${asset}`;
+  const wantRaw = (
+    await cached(`${base}/${asset}.sha256`, `${cacheName}.sha256`)
+  )
     .toString('utf8')
     .trim();
   const want = wantRaw.split(/\s+/)[0];
-  const buf = await cached(`${base}/${asset}`, asset);
+  const buf = await cached(`${base}/${asset}`, cacheName);
   const got = verify(buf, want, `uv ${version}`);
   const tmp = join(cacheDir, `x-uv-${version}`);
-  extract(join(cacheDir, asset), tmp);
+  extract(join(cacheDir, cacheName), tmp);
   stripSingleWrapper(tmp);
   rmSync(dst, { recursive: true, force: true });
   renameSync(tmp, dst);

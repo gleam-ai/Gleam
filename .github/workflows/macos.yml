@@ -1,0 +1,68 @@
+name: macOS DMG
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ["codex/macos-**"]
+    paths:
+      - ".github/workflows/macos.yml"
+      - "desktop/**"
+      - "assets/gleam.icns"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-dmg-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: desktop/package-lock.json
+      - run: npm --prefix desktop ci
+      - run: npm --prefix desktop test
+      - name: Package the universal app with an ad-hoc signature
+        env:
+          TMPDIR: ${{ runner.temp }}
+        run: npm --prefix desktop run pack:mac
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Gleam-mac-universal-adhoc
+          path: |
+            ${{ runner.temp }}/gleam-pack/*.dmg
+            ${{ runner.temp }}/gleam-pack/*.dmg.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+  verify:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: Gleam-mac-universal-adhoc
+          path: package
+      - name: Mount, copy and run the distributed app
+        run: python3 desktop/scripts/verify-mac.py package/*.dmg

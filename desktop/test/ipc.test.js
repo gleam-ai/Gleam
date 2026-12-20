@@ -450,23 +450,33 @@ test('navigation guards hand outside links to the system browser', () => {
   assert.equal(webviewPrevented, 1);
 });
 
-test('session permissions grant only app-frame audio and clipboard writes', () => {
+test('session permissions grant only app-frame audio and clipboard writes', async () => {
   const main = createMainHarness();
-  let granted;
-  main.permissionRequest('media', (ok) => (granted = ok), {
-    requestingUrl: APP_URL,
-    mediaTypes: ['audio'],
-  });
-  assert.equal(granted, true);
-  main.permissionRequest('media', (ok) => (granted = ok), {
-    requestingUrl: APP_URL,
-    mediaTypes: ['audio', 'video'],
-  });
-  assert.equal(granted, false);
-  main.permissionRequest('clipboard-sanitized-write', (ok) => (granted = ok), {
-    requestingUrl: 'https://evil.example/',
-  });
-  assert.equal(granted, false);
+  // Packaged macOS waits for the system's microphone permission decision.
+  const request = (permission, details) =>
+    new Promise((resolve) =>
+      main.permissionRequest(permission, resolve, details),
+    );
+  assert.equal(
+    await request('media', {
+      requestingUrl: APP_URL,
+      mediaTypes: ['audio'],
+    }),
+    true,
+  );
+  assert.equal(
+    await request('media', {
+      requestingUrl: APP_URL,
+      mediaTypes: ['audio', 'video'],
+    }),
+    false,
+  );
+  assert.equal(
+    await request('clipboard-sanitized-write', {
+      requestingUrl: 'https://evil.example/',
+    }),
+    false,
+  );
   assert.equal(
     main.permissionCheck('clipboard-sanitized-write', 'app://gleam'),
     true,
