@@ -6,15 +6,18 @@
     <meta name="color-scheme" content="light" />
     <meta
       name="description"
-      content="Gleam is a local-first AI agent. It plans a goal, runs every step behind a permission gate, scores its own result, and keeps the audit trail on your machine. One binary, MIT license, no telemetry."
+      content="Gleam is a local-first workspace for professional teams. Control access and verify results against source records. Our first pilot is bank reconciliation for companies."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Gleam — Local-first AI agent" />
+    <meta
+      property="og:title"
+      content="Gleam — Local-first workspace for professionals"
+    />
     <meta
       property="og:description"
-      content="Work that finishes itself, on your machine. One binary, any model you trust, nothing phones home."
+      content="Reconcile a bank statement with a ledger offline. Inspect each difference and check it against the original entries."
     />
-    <title>Gleam — Local-first AI agent</title>
+    <title>Gleam — Local-first workspace for professionals</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -56,19 +59,20 @@
           <div class="hero-grid">
             <div>
               <p class="hero-eyebrow">
-                <span class="dot" aria-hidden="true"></span>Local-first AI agent
+                <span class="dot" aria-hidden="true"></span>Local-first
+                workspace for professionals
               </p>
               <h1>
-                <span class="give">An AI agent,</span>
-                <span class="keep">on your machine.</span>
+                <span class="give">Work locally.</span>
+                <span class="keep">Verify results.</span>
               </h1>
               <p class="hero-lede">
-                Gleam turns a goal into steps, executes them behind a permission
-                gate, scores its own result, and keeps the audit trail on your
-                disk. One binary, the model you choose.
+                Gleam is a local-first workspace for professional teams. Control
+                access and verify results against source records. Our first
+                pilot is bank reconciliation for companies.
               </p>
               <div class="hero-actions">
-                <a href="#download" class="btn">Download for Windows</a>
+                <a href="#download" class="btn">Public download</a>
                 <a
                   href="https://github.com/gleam-ai/Gleam"
                   target="_blank"
@@ -223,19 +227,24 @@
             <div class="cap-item">
               <div class="cap-n">01</div>
               <div class="cap-body">
-                <h3>Local-first</h3>
+                <h3>Bank reconciliation · internal pilot</h3>
                 <p>
-                  Conversations, memory, tasks, and audit logs are files on your
-                  disk. Nothing is uploaded in the background; network calls
-                  come from the tools you run and the provider you configure.
+                  Reconcile a bank statement with a ledger offline. Inspect each
+                  difference and check it against the original entries. The
+                  dedicated desk works without a model. We verified import,
+                  matching, review, recovery and export with synthetic files.
+                  Testing with finance staff is pending. Enterprise deployment
+                  and other industry workflows are on the roadmap.
                 </p>
                 <div class="cap-tags">
-                  <span class="tag">files on disk</span>
-                  <span class="tag">no cloud storage</span>
+                  <a
+                    class="btn-ghost"
+                    href="https://github.com/gleam-ai/Gleam/blob/master/docs/finance-local.md"
+                    >Read the pilot guide ↗</a
+                  >
                 </div>
               </div>
             </div>
-
             <div class="cap-item">
               <div class="cap-n">02</div>
               <div class="cap-body">
@@ -396,16 +405,17 @@
             </div>
             <div class="priv-item">
               <div class="priv-n">04</div>
-              <h3>Nothing reports on you</h3>
+              <h3>Check where data goes</h3>
               <p>
-                No analytics, no telemetry, no crash reporting. The outbound
-                surface is legible: your model calls, and the desktop release
-                check.
+                Cloud models, online tools and external MCP services can
+                transmit data. The desktop app can also check for updates.
               </p>
-              <div class="priv-ev">0 analytics · 0 crash reports</div>
+              <div class="priv-ev">
+                Local processing provides no OS isolation or compliance
+                certification
+              </div>
             </div>
           </div>
-
           <div class="priv-foot">
             <a
               href="https://github.com/gleam-ai/Gleam/blob/master/SECURITY.md"
@@ -423,7 +433,7 @@
       <section id="download" class="section section--flush">
         <div class="container">
           <p class="eyebrow">Download</p>
-          <h2 class="h2">One binary. No sign-up.</h2>
+          <h2 class="h2">Public release</h2>
           <p class="sub">
             <span id="dl-version">v0.0.47</span> · released
             <time id="dl-date" datetime="2026-12-14">2026-12-14</time> · MIT

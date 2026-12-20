@@ -6,15 +6,15 @@
     <meta name="color-scheme" content="light" />
     <meta
       name="description"
-      content="Gleam 是本地优先的 AI Agent：把目标拆成步骤，在权限闸门后执行，完成后自评，审计记录留在你的机器上。一个二进制，自选模型，无遥测。"
+      content="Gleam 是面向专业行业的本地优先、安全可信、业务结果可验证的智能工作平台。首个行业方向是企业财务对账。"
     />
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="Gleam — 本地优先的 AI Agent" />
+    <meta property="og:title" content="Gleam — 本地优先的专业工作平台" />
     <meta
       property="og:description"
-      content="让任务自己跑完，数据和机器都留在本地。一个二进制，自选模型，无遥测。"
+      content="财务人员可以离线核对银行流水和账簿，逐笔查看差异，回到原始记录核实。"
     />
-    <title>Gleam — 本地优先的 AI Agent</title>
+    <title>Gleam — 本地优先的专业工作平台</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -56,18 +56,19 @@
           <div class="hero-grid">
             <div>
               <p class="hero-eyebrow">
-                <span class="dot" aria-hidden="true"></span>本地优先 AI Agent
+                <span class="dot" aria-hidden="true"></span
+                >本地优先的专业工作平台
               </p>
               <h1>
-                <span class="give">让 AI 替你干活，</span>
-                <span class="keep">在你自己的机器上。</span>
+                <span class="give">在本地工作，</span>
+                <span class="keep">让结果有据可查。</span>
               </h1>
               <p class="hero-lede">
                 Gleam
-                把目标拆成有序步骤，在每个危险动作前停下来等你批准，完成后自评打分，并把审计记录写回你的磁盘。一个二进制，模型由你选。
+                是面向专业行业的本地优先、安全可信、业务结果可验证的智能工作平台。首个行业方向是企业财务对账。
               </p>
               <div class="hero-actions">
-                <a href="#download" class="btn">下载 Windows 版</a>
+                <a href="#download" class="btn">下载通用版</a>
                 <a
                   href="https://github.com/gleam-ai/Gleam"
                   target="_blank"
@@ -209,17 +210,20 @@
             <div class="cap-item">
               <div class="cap-n">01</div>
               <div class="cap-body">
-                <h3>本地优先</h3>
+                <h3>财务对账 · 内部试用</h3>
                 <p>
-                  会话、记忆、任务和审计日志都是磁盘上的文件。后台不会上传任何东西；网络请求只来自你主动运行的工具和你配置的供应商。
+                  财务人员可以离线核对银行流水和账簿，逐笔查看差异，回到原始记录核实。
+                  独立财务工作台无需模型。我们已用虚构文件验证导入、规则匹配、人工复核、恢复和导出，尚待财务人员试用。企业私有化部署及其他行业工作流仍在规划中。
                 </p>
                 <div class="cap-tags">
-                  <span class="tag">文件在本地</span>
-                  <span class="tag">无云端存储</span>
+                  <a
+                    class="btn-ghost"
+                    href="https://github.com/gleam-ai/Gleam/blob/master/docs/finance-pilot.zh-CN.md"
+                    >查看试点指南 ↗</a
+                  >
                 </div>
               </div>
             </div>
-
             <div class="cap-item">
               <div class="cap-n">02</div>
               <div class="cap-body">
@@ -369,14 +373,14 @@
             </div>
             <div class="priv-item">
               <div class="priv-n">04</div>
-              <h3>不向你回传数据</h3>
+              <h3>确认数据去向</h3>
               <p>
-                没有分析、没有遥测、没有崩溃上报。外发请求都能在仓库里查到：模型调用，以及桌面端检查更新。
+                通用助手连接云模型、联网工具和外部 MCP
+                服务时可能发送数据。桌面端还可能联网检查更新。
               </p>
-              <div class="priv-ev">0 分析 · 0 崩溃上报</div>
+              <div class="priv-ev">本地处理不等于系统隔离或合规认证</div>
             </div>
           </div>
-
           <div class="priv-foot">
             <a
               href="https://github.com/gleam-ai/Gleam/blob/master/SECURITY.md"
@@ -394,7 +398,7 @@
       <section id="download" class="section section--flush">
         <div class="container">
           <p class="eyebrow">下载</p>
-          <h2 class="h2">一个二进制，不用注册。</h2>
+          <h2 class="h2">通用版下载</h2>
           <p class="sub">
             <span id="dl-version">v0.0.47</span> ·
             <time id="dl-date" datetime="2026-12-14">2026-12-14</time> 发布 ·

@@ -7,7 +7,7 @@
 
 # Gleam 微光
 
-**A privacy-first, local-first AI workspace for professional work.**
+**面向专业行业的本地优先、安全可信、业务结果可验证的智能工作平台。**
 
 [![Release](https://img.shields.io/github/v/release/gleam-ai/Gleam?label=version&color=22c55e)](https://github.com/gleam-ai/Gleam/releases)
 [![License](https://img.shields.io/github/license/gleam-ai/Gleam?color=22c55e)](LICENSE)
@@ -19,7 +19,9 @@
 
 ---
 
-Gleam is an open-source desktop AI agent evolving into a **privacy-first workspace for professional and industry-specific workflows**. It plans tasks, executes them with tools, reflects on the results, and can control your desktop. Its focus is on useful, verifiable deliverables rather than another general-purpose chat assistant.
+Gleam is an open-source, local-first platform for professional work. It combines an AI agent for general tasks with dedicated workflows that let people verify results against source records. Our first industry workflow is **bank reconciliation for company finance teams**.
+
+**Finance Pilot · 内部试用** — 企业财务和出纳可在本机核对一份银行流水和一份账簿，无需模型。已用虚构数据验证导入、逐笔复核、恢复和导出。真实财务人员试用尚未开展。下方公开版下载与内部试点包分开提供。参阅[中文试点指南](docs/finance-pilot.zh-CN.md)。
 
 Local-first means that conversations, memory, tasks and audit records are stored locally by default. Cloud model calls, network tools, external MCP servers and other connected services may transmit data outside the device. See [SECURITY.md](SECURITY.md) and [known limits](docs/known-limits.md) for the present security boundaries.
 
@@ -53,12 +55,12 @@ Gleam aims to serve professionals handling sensitive documents and data, beginni
 
 | Industry | Initial workflow | Reviewable output | Status |
 |----------|------------------|-------------------|--------|
-| Accounting / finance | Reconcile tabular financial records | Differences and source evidence | Existing reconciliation workspace; end-to-end validation is a priority |
+| Corporate finance | Compare a bank statement with a ledger | Source rows, differences, review decisions and exports | [Internal pilot](docs/finance-local.md) tested on synthetic files. Practitioner testing pending |
 | Legal / contracts | Identify and cite potentially risky contract clauses | Human-reviewable clause report | Candidate next workflow |
 | Internal audit / compliance | Inspect supporting records and flag exceptions | Traceable exception report | Planned exploration |
 | Banking | Check completeness of application materials | Preliminary checklist for human review | Planned exploration |
 
-The target experience is workspace → task → authorized inputs → execution → verified result → deliverable. Industry capabilities should combine templates, tools, deterministic rules, permissions and evidence; they should not be just role prompts. Gleam is an assistive tool, not an autonomous provider of legal, investment or lending decisions.
+The dedicated finance desk runs deterministic rules offline. It pairs one account's files in a single currency. Users review ambiguous matches and keep both originals with saved progress. The Windows pilot is separate from the public desktop release and the general agent's finance role. Local processing provides neither OS-level isolation nor financial compliance certification.
 
 ### Privacy and deployment goals
 

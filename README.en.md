@@ -16,7 +16,9 @@ Read this in other languages: [English](README.en.md) · [简体中文](README.m
   You decide. Gleam executes.
 </p>
 
-Gleam is neither a chat box nor a dumb task runner. It is a **desktop agent with memory, judgment, and the ability to drive work forward**. The core is built from scratch in Go with **zero third-party Go dependencies** and ships as a single binary of about **16 MB**; the desktop shell is Electron, packaging that core into a ~150 MB installer you **double-click and use**.
+Gleam is a local-first platform for professional work with permission controls and results you can verify. It combines a Go engine with an Electron desktop agent.
+
+**[Finance Pilot](docs/finance-local.md)** is our first industry workflow. Company finance teams can reconcile one statement against one ledger offline without a model. Import, deterministic matching, human review, recovery and export have been checked with synthetic data. Practitioner testing is pending. The internal pilot is separate from the public release. See [product direction](README.md#product-direction) for future work and limits.
 
 **Local-first** means conversations, memory, task state, and audit logs stay on your machine by default. It does **not** mean an offline LLM: when you connect a real model, Gleam calls the API endpoints you configure. Mock mode can run without network. See [Local-first honesty](#local-first-honesty) below.
 
@@ -59,7 +61,7 @@ Gleam is neither a chat box nor a dumb task runner. It is a **desktop agent with
 
 | Topic | Detail |
 | :--- | :--- |
-| **What it is** | Local-first desktop AI agent for file organization, task planning, scheduled work, and tool-driven automation |
+| **What it is** | Local-first professional workspace with a desktop agent for planning and automation |
 | **What it is not** | A hosted SaaS chat product, a cloud RAG platform, or a fully offline LLM |
 | **Core** | Single file ~16 MB, pure Go (no cgo), cross-compiled for multiple platforms |
 | **Desktop shell** | Electron over the local core; Windows gets an assisted installer with Node and uv bundled — **install and use, no environment setup** |
