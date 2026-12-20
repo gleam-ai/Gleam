@@ -10,7 +10,9 @@ Gleam 是面向专业行业的本地优先、安全可信、业务结果可验�
 
 ## 启动
 
-使用维护者交付并经单位批准的 Windows 内部安装包。先向维护者核实版本、来源和摘要。摘要用于核对文件，不能证明发布者身份。遇到系统安全提示，请交由单位 IT 确认。选择当前用户可写的独立目录安装，启动安装目录中的 Gleam Finance Pilot。也可运行 `gleam finance-local`，在本机浏览器打开终端打印的地址，点「财务工作台」。浏览器版结束后用 Ctrl+C 停止本机服务。
+试用虚构数据可从[通用版下载页](https://github.com/gleam-ai/Gleam/releases/latest)获取当前平台的 CLI。Windows 用户在下载目录打开 PowerShell，运行 `.\gleam-windows-amd64.exe finance-local`，打开终端打印的本机地址，点「财务工作台」。结束后按 Ctrl+C 停止服务。
+
+受邀参加内部试用的用户也可以使用维护者交付并经单位批准的 Windows 独立安装包。先向维护者核实版本、来源和摘要。摘要用于核对文件，不能证明发布者身份。遇到系统安全提示，请交由单位 IT 确认。选择当前用户可写的独立目录安装，启动安装目录中的 Gleam Finance Pilot。
 
 ## 第一次练习
 

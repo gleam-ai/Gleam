@@ -18,19 +18,19 @@ Read this in other languages: [English](README.en.md) · [简体中文](README.m
 
 Gleam is a local-first platform for professional work with permission controls and results you can verify. It combines a Go engine with an Electron desktop agent.
 
-**[Finance Pilot](docs/finance-local.md)** is our first industry workflow. Company finance teams can reconcile one statement against one ledger offline without a model. Import, deterministic matching, human review, recovery and export have been checked with synthetic data. Practitioner testing is pending. The internal pilot is separate from the public release. See [product direction](README.md#product-direction) for future work and limits.
+**[Finance Pilot](docs/finance-local.md)** is our first industry workflow. Company finance teams can reconcile one statement against one ledger offline without a model. Import, deterministic matching, human review, recovery and export have been checked with synthetic data. Practitioner testing is pending. The public CLI includes the local desk. The dedicated Windows pilot installer remains internal. See [product direction](README.md#product-direction) for future work and limits.
 
 **Local-first** means conversations, memory, task state, and audit logs stay on your machine by default. It does **not** mean an offline LLM: when you connect a real model, Gleam calls the API endpoints you configure. Mock mode can run without network. See [Local-first honesty](#local-first-honesty) below.
 
 ---
 
-## What's new in v0.0.47
+## What's new in v0.0.48
 
-- A single fixed brand green accent (light `#0e6b4f`, dark `#4cc38a`) with clean light surfaces across all 12 CSS layers
-- Removed legacy theme bundles, extra accent swatches, and the per-surface warm-paper repaint
-- Appearance settings keep color mode (system / light / dark), typography, thinking status, and app icon
-- Redesigned Chinese and English website with light paper-and-green styling and version/date badges bound to the release owner
-- Settings text inputs now follow surface tokens instead of the browser's default field color
+- **Reconcile locally.** Run `gleam finance-local`, open the printed address and try the synthetic files. Review CSV or XLSX entries, trace differences to source rows and resume with both originals and your saved JSON. No model is required.
+- **Check model connections.** Interrupted streams are reported explicitly. An optional diagnostic checks multi-turn tool calls and may incur provider charges.
+- **Find and recover conversations.** Search across messages, retry with context and see when a transfer is incomplete.
+
+[Release notes](docs/releases/RELEASE-v0.0.48.md) · [Reconciliation guide](docs/finance-local.md) · [Earlier releases](CHANGELOG.md)
 
 ---
 
@@ -63,7 +63,7 @@ Gleam is a local-first platform for professional work with permission controls a
 | :--- | :--- |
 | **What it is** | Local-first professional workspace with a desktop agent for planning and automation |
 | **What it is not** | A hosted SaaS chat product, a cloud RAG platform, or a fully offline LLM |
-| **Core** | Single file ~16 MB, pure Go (no cgo), cross-compiled for multiple platforms |
+| **Core** | Single file ~19 MB, pure Go (no cgo), cross-compiled for multiple platforms |
 | **Desktop shell** | Electron over the local core; Windows gets an assisted installer with Node and uv bundled — **install and use, no environment setup** |
 | **Extensibility** | 47 built-in tools + MCP servers for hot-plugged external tools |
 | **Interfaces** | Desktop app, CLI (`goal` / `doctor` / …), Web UI, JSON-RPC over stdio (editor plugins) |

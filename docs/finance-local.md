@@ -1,6 +1,6 @@
-# Reconcile two CSV files locally
+# Reconcile a bank statement and a ledger locally
 
-Finance Pilot is an internal workflow for comparing one bank statement with one ledger. Checks with synthetic inputs cover file import, rule-based matching, human review, recovery and export. Finance staff have yet to evaluate it. Use a build from the current source or an approved pilot installer. Public release downloads refer to the general product.
+Finance Pilot is an internal workflow for comparing one bank statement with one ledger. Checks with synthetic inputs cover file import, rule-based matching, human review, recovery and export. Finance staff have yet to evaluate it. The public CLI now includes the local desk for evaluation with synthetic data. The dedicated Windows pilot installer remains internal.
 
 For the guided desk, open `/pilot` on the same listener. See the [中文试点指南](finance-pilot.zh-CN.md) for paired sample files, mapping, review and recovery. The steps below describe the compact CSV page at `/`.
 
