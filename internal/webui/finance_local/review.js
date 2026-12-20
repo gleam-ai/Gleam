@@ -376,7 +376,25 @@ function options(values, selectedValue) {
     )
     .join('');
 }
+function mappingLabels() {
+  return {
+    currency: lang('本次币种', 'Currency'),
+    currency_field: lang('文件币种列', 'Currency column'),
+    date: lang('交易日期', 'Date'),
+    reference: lang('共同交易编号', 'Shared reference'),
+    format: lang('金额表达方式', 'Amount layout'),
+    amount: lang('金额列', 'Amount'),
+    direction: lang('方向列', 'Direction'),
+    in_label: lang('收入标记原文', 'Inflow marker'),
+    out_label: lang('支出标记原文', 'Outflow marker'),
+    incoming: lang('资金流入对应列', 'Inflow column'),
+    outgoing: lang('资金流出对应列', 'Outflow column'),
+    party: lang('交易对方', 'Counterparty'),
+    memo: lang('摘要或备注', 'Description or memo'),
+  };
+}
 function mapping(i) {
+  const labels = mappingLabels();
   const m = maps[i];
   const choices = Object.fromEntries(columns[i].map((v) => [v, v]));
   const select = (key, title, values = choices, optional = false) =>
@@ -418,39 +436,29 @@ function mapping(i) {
     '</small></div>' +
     sample(i) +
     '<div class="fields section">' +
-    select('date', lang('交易日期', 'Date')) +
-    select(
-      'reference',
-      lang('共同交易编号', 'Shared reference'),
-      choices,
-      true,
-    ) +
-    select('currency', lang('本次币种', 'Currency'), {
+    select('date', labels.date) +
+    select('reference', labels.reference, choices, true) +
+    select('currency', labels.currency, {
       CNY: 'CNY',
       USD: 'USD',
       EUR: 'EUR',
     }) +
-    select(
-      'currency_field',
-      lang('文件币种列', 'Currency column'),
-      choices,
-      true,
-    ) +
-    select('format', lang('金额表达方式', 'Amount layout'), formats()) +
+    select('currency_field', labels.currency_field, choices, true) +
+    select('format', labels.format, formats()) +
     (['signed', 'direction'].includes(m.format)
-      ? select('amount', lang('金额列', 'Amount'))
+      ? select('amount', labels.amount)
       : '') +
     (m.format === 'direction'
-      ? select('direction', lang('方向列', 'Direction')) +
-        input('in_label', lang('收入标记原文', 'Inflow marker')) +
-        input('out_label', lang('支出标记原文', 'Outflow marker'))
+      ? select('direction', labels.direction) +
+        input('in_label', labels.in_label) +
+        input('out_label', labels.out_label)
       : '') +
     (['debit_credit', 'split'].includes(m.format)
-      ? select('incoming', lang('资金流入对应列', 'Inflow column')) +
-        select('outgoing', lang('资金流出对应列', 'Outflow column'))
+      ? select('incoming', labels.incoming) +
+        select('outgoing', labels.outgoing)
       : '') +
-    select('party', lang('交易对方', 'Counterparty'), choices, true) +
-    select('memo', lang('摘要或备注', 'Description or memo'), choices, true) +
+    select('party', labels.party, choices, true) +
+    select('memo', labels.memo, choices, true) +
     '</div></section>'
   );
 }
@@ -915,6 +923,27 @@ function reviewScreen() {
     '</small></div>';
   table();
 }
+function mappingEvidence(mapping, line) {
+  const source = mapping.import || {};
+  const rows = [
+    [lang('工作表', 'Worksheet'), source.worksheet],
+    [lang('表头行', 'Header row'), source.header_line],
+    [lang('CSV 编码', 'CSV encoding'), source.encoding?.toUpperCase()],
+    [
+      lang('数字日期', 'Numeric dates'),
+      source.serial_dates &&
+        lang('Excel 整日序列号', 'Whole-day Excel serials'),
+    ],
+    ...Object.entries(mappingLabels()).map(([key, label]) => [
+      label,
+      key === 'format' ? formats()[mapping.format] : mapping[key],
+    ]),
+  ];
+  return rows
+    .filter(([, value]) => value)
+    .map(([label, value]) => line(label, value))
+    .join('');
+}
 function reportScreen() {
   const line = (k, v) =>
     '<div class="line"><span>' +
@@ -941,10 +970,7 @@ function reportScreen() {
     lang('行', 'rows') +
     '</summary>' +
     line('SHA-256', report[side].source.sha256) +
-    Object.entries(report[side].mapping)
-      .filter(([, v]) => v)
-      .map(([k, v]) => line(k, v))
-      .join('') +
+    mappingEvidence(report[side].mapping, line) +
     '</details>';
   screenPanel.innerHTML =
     balances() +
@@ -1025,6 +1051,14 @@ function render() {
   screenPanel.inert = !!busy;
 }
 
+// Keep native FileLists on a same-page redraw. Consent must be confirmed again.
+function redrawWithFiles() {
+  const selectedInputs = screenPanel.querySelectorAll('input[type="file"]');
+  render();
+  for (const input of selectedInputs) {
+    if (input.files.length) el(input.id)?.replaceWith(input);
+  }
+}
 function approveAction(kind) {
   const [side, n] = selected.split(':');
   const row = report[side].entries[Number(n) - 2];
@@ -1153,7 +1187,7 @@ async function send(nextPlan, saved, resume = false, csvDigest) {
     if (!nextPlan) {
       previews = data.previews;
       if (previews.some((p) => !p.fields)) {
-        render();
+        redrawWithFiles();
         notify(
           lang(
             '请选择工作表并重新确认读取。',
@@ -1500,7 +1534,7 @@ async function act(k, target) {
   if (k === 'language') {
     english = !english;
     notify('');
-    render();
+    redrawWithFiles();
     return;
   }
   if (k === 'reset' || k === 'stage0') {
