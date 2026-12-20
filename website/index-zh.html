@@ -420,41 +420,59 @@
             >
           </aside>
           <div class="dl-grid">
-            <div class="dl-card dl-card--main">
+            <div class="dl-card">
               <div class="dl-top">
                 <span class="dl-label">桌面端 · WINDOWS</span>
                 <span class="pill">推荐</span>
               </div>
               <h3>Gleam Windows 版</h3>
-              <p>托盘图标、自动更新、内置运行时。</p>
+              <p>适用于 Windows x64，支持自动更新。安装包未签名。</p>
               <div class="dl-size">~161 MB<small>NSIS 安装包</small></div>
               <div class="dl-actions">
                 <a
                   href="https://github.com/gleam-ai/Gleam/releases/latest/download/Gleam-Setup.exe"
                   class="btn"
-                  >下载安装包</a
+                  >下载 Windows 版</a
                 >
               </div>
             </div>
 
             <div class="dl-card">
               <div class="dl-top">
-                <span class="dl-label">命令行</span>
+                <span class="dl-label">桌面端 · macOS</span>
+                <span class="pill">预览版</span>
               </div>
-              <h3>Gleam CLI</h3>
-              <p>给脚本和服务器用的单文件程序。</p>
-              <div class="dl-size">~19 MB<small>单文件</small></div>
+              <h3>Gleam Mac 版</h3>
+              <p>
+                支持 Apple Silicon 和 Intel，需手动更新。仅有临时签名，未经
+                Apple 公证。
+              </p>
+              <div class="dl-size">~332 MB<small>通用 DMG</small></div>
               <div class="dl-actions">
                 <a
-                  href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-windows-amd64.exe"
+                  href="https://github.com/gleam-ai/Gleam/releases/latest/download/Gleam-mac-universal.dmg"
+                  class="btn"
+                  >下载 Mac 版</a
+                >
+                <a
+                  href="https://github.com/gleam-ai/Gleam/releases/latest/download/Gleam-mac-universal.dmg.sha256"
                   class="btn-ghost"
-                  >下载 Windows CLI <span aria-hidden="true">→</span></a
+                  >SHA-256 校验文件</a
                 >
               </div>
             </div>
           </div>
 
+          <h3 class="cli-title">命令行工具（CLI）</h3>
           <div class="platforms">
+            <a
+              class="plat"
+              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-windows-amd64.exe"
+            >
+              <span class="plat-name">Windows <span>AMD64</span></span>
+              <span class="plat-desc">x86_64 可执行文件</span>
+              <span class="plat-size">~19 MB</span>
+            </a>
             <a
               class="plat"
               href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-darwin-arm64"
@@ -482,8 +500,7 @@
           </div>
 
           <p class="dl-note">
-            桌面安装包内含 Electron、Node 和 uv，目前未签署 Windows
-            代码签名。安装前请核对来源和文件摘要，并遵循设备安全策略。试用对账功能请下载命令行工具，仅使用虚构资料。
+            安装前请核对来源和文件摘要，并遵循设备安全策略。试用对账功能请下载命令行工具，仅使用虚构资料。
           </p>
 
           <div class="build">
