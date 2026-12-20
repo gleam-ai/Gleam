@@ -29,8 +29,12 @@ function collect(dir, depth, found) {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, entry.name);
     if (!entry.isDirectory()) continue;
+    // macOS ships the architecture-specific config.gypi under node/include.
+    // Development headers cannot be merged into a universal runtime.
+    const macHeaders =
+      platform === 'darwin' && p === join(root, 'node', 'include');
     if (
-      depth >= 1 &&
+      (depth >= 1 || macHeaders) &&
       TRIM_DIRS.has(entry.name) &&
       !KEEP_NAMES.test(entry.name)
     ) {
