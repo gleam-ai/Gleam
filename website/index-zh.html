@@ -78,7 +78,7 @@
                 >
               </div>
               <p class="hero-meta">
-                <span>MIT 许可</span><span>16 MB CLI</span><span>无遥测</span>
+                <span>MIT 许可</span><span>19 MB CLI</span><span>无遥测</span>
               </p>
             </div>
 
@@ -137,7 +137,7 @@
 
           <div class="facts">
             <div class="fact">
-              <div class="f-n">16<small>MB</small></div>
+              <div class="f-n">19<small>MB</small></div>
               <div class="f-k">单文件</div>
             </div>
             <div class="fact">
@@ -210,16 +210,17 @@
             <div class="cap-item">
               <div class="cap-n">01</div>
               <div class="cap-body">
-                <h3>财务对账 · 内部试用</h3>
+                <h3>银行流水与账簿核对</h3>
                 <p>
-                  财务人员可以离线核对银行流水和账簿，逐笔查看差异，回到原始记录核实。
-                  独立财务工作台无需模型。我们已用虚构文件验证导入、规则匹配、人工复核、恢复和导出，尚待财务人员试用。企业私有化部署及其他行业工作流仍在规划中。
+                  下载命令行工具，运行
+                  <code>gleam finance-local</code
+                  >，打开终端给出的本机地址。从虚构示例开始，逐笔比对差异，查看原始行并导出报告。无需模型。独立财务桌面安装包仍在内部试用，尚待真实财务人员验证。企业私有化部署及其他行业工作流仍在规划中。
                 </p>
                 <div class="cap-tags">
                   <a
                     class="btn-ghost"
                     href="https://github.com/gleam-ai/Gleam/blob/master/docs/finance-pilot.zh-CN.md"
-                    >查看试点指南 ↗</a
+                    >查看命令和示例 ↗</a
                   >
                 </div>
               </div>
@@ -401,10 +402,23 @@
           <h2 class="h2">通用版下载</h2>
           <p class="sub">
             <span id="dl-version">v0.0.48</span> ·
-            <time id="dl-date" datetime="2026-12-14">2026-12-14</time> 发布 ·
+            <time id="dl-date" datetime="2026-12-20">2026-12-20</time> 发布 ·
             MIT 许可
           </p>
 
+          <aside class="release-summary">
+            <div>
+              <h3>本版更新</h3>
+              <p>
+                用虚构流水试用本机对账，逐笔查看匹配依据。模型响应中断时会收到提示，会话支持跨消息搜索，重试时保留上下文。
+              </p>
+            </div>
+            <a
+              class="btn-ghost"
+              href="https://github.com/gleam-ai/Gleam/releases/latest"
+              >查看发行说明 <span aria-hidden="true">↗</span></a
+            >
+          </aside>
           <div class="dl-grid">
             <div class="dl-card dl-card--main">
               <div class="dl-top">
@@ -413,7 +427,7 @@
               </div>
               <h3>Gleam Windows 版</h3>
               <p>托盘图标、自动更新、内置运行时。</p>
-              <div class="dl-size">~150 MB<small>NSIS 安装包</small></div>
+              <div class="dl-size">~161 MB<small>NSIS 安装包</small></div>
               <div class="dl-actions">
                 <a
                   href="https://github.com/gleam-ai/Gleam/releases/latest/download/Gleam-Setup.exe"
@@ -429,12 +443,12 @@
               </div>
               <h3>Gleam CLI</h3>
               <p>给脚本和服务器用的单文件程序。</p>
-              <div class="dl-size">16 MB<small>单文件</small></div>
+              <div class="dl-size">~19 MB<small>单文件</small></div>
               <div class="dl-actions">
                 <a
                   href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-windows-amd64.exe"
                   class="btn-ghost"
-                  >下载 CLI <span aria-hidden="true">→</span></a
+                  >下载 Windows CLI <span aria-hidden="true">→</span></a
                 >
               </div>
             </div>
@@ -447,7 +461,7 @@
             >
               <span class="plat-name">macOS <span>ARM</span></span>
               <span class="plat-desc">Apple Silicon</span>
-              <span class="plat-size">~15 MB</span>
+              <span class="plat-size">~18 MB</span>
             </a>
             <a
               class="plat"
@@ -455,7 +469,7 @@
             >
               <span class="plat-name">macOS <span>INTEL</span></span>
               <span class="plat-desc">x86_64</span>
-              <span class="plat-size">~16 MB</span>
+              <span class="plat-size">~19 MB</span>
             </a>
             <a
               class="plat"
@@ -463,14 +477,13 @@
             >
               <span class="plat-name">Linux <span>AMD64</span></span>
               <span class="plat-desc">x86_64 二进制</span>
-              <span class="plat-size">~16 MB</span>
+              <span class="plat-size">~19 MB</span>
             </a>
           </div>
 
           <p class="dl-note">
-            16 MB 指 CLI 二进制。桌面安装包约 150 MB，因为带了 Electron
-            外壳和更新运行时。所有发布产物都由仓库里的
-            <code>scripts/</code> 构建。
+            桌面安装包内含 Electron、Node 和 uv，目前未签署 Windows
+            代码签名。安装前请核对来源和文件摘要，并遵循设备安全策略。试用对账功能请下载命令行工具，仅使用虚构资料。
           </p>
 
           <div class="build">
