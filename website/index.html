@@ -456,41 +456,61 @@
             >
           </aside>
           <div class="dl-grid">
-            <div class="dl-card dl-card--main">
+            <div class="dl-card">
               <div class="dl-top">
                 <span class="dl-label">Desktop · Windows</span>
                 <span class="pill">Recommended</span>
               </div>
               <h3>Gleam for Windows</h3>
-              <p>Tray icon, auto-update, bundled runtimes.</p>
+              <p>
+                Windows x64 with automatic updates. The installer is unsigned.
+              </p>
               <div class="dl-size">~161 MB<small>NSIS installer</small></div>
               <div class="dl-actions">
                 <a
                   href="https://github.com/gleam-ai/Gleam/releases/latest/download/Gleam-Setup.exe"
                   class="btn"
-                  >Download installer</a
+                  >Download for Windows</a
                 >
               </div>
             </div>
 
             <div class="dl-card">
               <div class="dl-top">
-                <span class="dl-label">CLI</span>
+                <span class="dl-label">Desktop · macOS</span>
+                <span class="pill">Preview</span>
               </div>
-              <h3>Gleam CLI</h3>
-              <p>A single executable for scripts and servers.</p>
-              <div class="dl-size">~19 MB<small>single file</small></div>
+              <h3>Gleam for Mac</h3>
+              <p>
+                Apple Silicon and Intel. Manual updates. Ad-hoc signed, without
+                Apple notarization.
+              </p>
+              <div class="dl-size">~332 MB<small>Universal DMG</small></div>
               <div class="dl-actions">
                 <a
-                  href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-windows-amd64.exe"
+                  href="https://github.com/gleam-ai/Gleam/releases/latest/download/Gleam-mac-universal.dmg"
+                  class="btn"
+                  >Download for Mac</a
+                >
+                <a
+                  href="https://github.com/gleam-ai/Gleam/releases/latest/download/Gleam-mac-universal.dmg.sha256"
                   class="btn-ghost"
-                  >Windows CLI <span aria-hidden="true">→</span></a
+                  >SHA-256 checksum</a
                 >
               </div>
             </div>
           </div>
 
+          <h3 class="cli-title">Command line (CLI)</h3>
           <div class="platforms">
+            <a
+              class="plat"
+              href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-windows-amd64.exe"
+            >
+              <span class="plat-name">Windows <span>AMD64</span></span>
+              <span class="plat-desc">x86_64 executable</span>
+              <span class="plat-size">~19 MB</span>
+            </a>
             <a
               class="plat"
               href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-darwin-arm64"
@@ -518,8 +538,7 @@
           </div>
 
           <p class="dl-note">
-            The desktop installer bundles Electron, Node and uv. It is unsigned.
-            Verify the source and digest before installing, and follow your
+            Verify the source and checksum before installing, and follow your
             device policy. To try reconciliation, download the CLI and use
             synthetic data.
           </p>
