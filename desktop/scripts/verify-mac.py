@@ -6,6 +6,7 @@ import os
 import platform
 import plistlib
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -14,9 +15,16 @@ from pathlib import Path
 
 
 def run(*args):
-    return subprocess.check_output(
-        args, text=True, stderr=subprocess.STDOUT, timeout=120
-    ).strip()
+    result = subprocess.run(
+        args,
+        text=True,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        timeout=120,
+    )
+    if result.returncode:
+        raise RuntimeError(f"{args[0]} failed: {result.stdout[-500:]}")
+    return result.stdout.strip()
 
 
 def require(condition, message):
@@ -25,6 +33,7 @@ def require(condition, message):
 
 
 def smoke(command, markers, work, env):
+    print(f"Starting {command[0].name} {' '.join(command[1:])}", flush=True)
     # Do not print the application log or expose the local session in CI.
     log = work / "startup.log"
     with log.open("wb") as out:
@@ -54,7 +63,9 @@ def smoke(command, markers, work, env):
                 )
                 client.close()
         finally:
-            proc.terminate()
+            # finance-local handles Ctrl+C. Electron also uses this to quit
+            # gracefully and stop its sidecar before closing the window.
+            proc.send_signal(signal.SIGINT)
             try:
                 proc.wait(timeout=15)
             except subprocess.TimeoutExpired:
@@ -62,6 +73,12 @@ def smoke(command, markers, work, env):
                 proc.wait()
                 raise
         require(proc.returncode == 0, f"Shutdown failed: {proc.returncode}")
+        if "finance-local" not in command:
+            require(
+                "sidecar stopped ("
+                in log.read_text(encoding="utf-8", errors="replace"),
+                "No sidecar shutdown confirmation",
+            )
 
 
 def verify(image, work):
