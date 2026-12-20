@@ -82,7 +82,7 @@
                 >
               </div>
               <p class="hero-meta">
-                <span>MIT license</span><span>16 MB CLI</span
+                <span>MIT license</span><span>19 MB CLI</span
                 ><span>No telemetry</span>
               </p>
             </div>
@@ -146,7 +146,7 @@
 
           <div class="facts">
             <div class="fact">
-              <div class="f-n">16<small>MB</small></div>
+              <div class="f-n">19<small>MB</small></div>
               <div class="f-k">Single binary</div>
             </div>
             <div class="fact">
@@ -227,20 +227,20 @@
             <div class="cap-item">
               <div class="cap-n">01</div>
               <div class="cap-body">
-                <h3>Bank reconciliation · internal pilot</h3>
+                <h3>Reconcile a bank statement and ledger</h3>
                 <p>
-                  Reconcile a bank statement with a ledger offline. Inspect each
-                  difference and check it against the original entries. The
-                  dedicated desk works without a model. We verified import,
-                  matching, review, recovery and export with synthetic files.
-                  Testing with finance staff is pending. Enterprise deployment
-                  and other industry workflows are on the roadmap.
+                  Run <code>gleam finance-local</code> with the CLI and open the
+                  local address it prints. Try the sample files, review
+                  differences and export a report without a model. The dedicated
+                  desktop pilot remains internal. Testing with finance staff is
+                  pending. Enterprise deployment and other industry workflows
+                  remain on the roadmap.
                 </p>
                 <div class="cap-tags">
                   <a
                     class="btn-ghost"
                     href="https://github.com/gleam-ai/Gleam/blob/master/docs/finance-local.md"
-                    >Read the pilot guide ↗</a
+                    >See commands and examples ↗</a
                   >
                 </div>
               </div>
@@ -436,10 +436,25 @@
           <h2 class="h2">Public release</h2>
           <p class="sub">
             <span id="dl-version">v0.0.48</span> · released
-            <time id="dl-date" datetime="2026-12-14">2026-12-14</time> · MIT
+            <time id="dl-date" datetime="2026-12-20">2026-12-20</time> · MIT
             License
           </p>
 
+          <aside class="release-summary">
+            <div>
+              <h3>In this release</h3>
+              <p>
+                Try local reconciliation with sample files. Gleam now flags
+                interrupted model responses, finds terms across messages and
+                keeps context on retry.
+              </p>
+            </div>
+            <a
+              class="btn-ghost"
+              href="https://github.com/gleam-ai/Gleam/releases/latest"
+              >Read release notes <span aria-hidden="true">↗</span></a
+            >
+          </aside>
           <div class="dl-grid">
             <div class="dl-card dl-card--main">
               <div class="dl-top">
@@ -448,7 +463,7 @@
               </div>
               <h3>Gleam for Windows</h3>
               <p>Tray icon, auto-update, bundled runtimes.</p>
-              <div class="dl-size">~150 MB<small>NSIS installer</small></div>
+              <div class="dl-size">~161 MB<small>NSIS installer</small></div>
               <div class="dl-actions">
                 <a
                   href="https://github.com/gleam-ai/Gleam/releases/latest/download/Gleam-Setup.exe"
@@ -464,12 +479,12 @@
               </div>
               <h3>Gleam CLI</h3>
               <p>A single executable for scripts and servers.</p>
-              <div class="dl-size">16 MB<small>single file</small></div>
+              <div class="dl-size">~19 MB<small>single file</small></div>
               <div class="dl-actions">
                 <a
                   href="https://github.com/gleam-ai/Gleam/releases/latest/download/gleam-windows-amd64.exe"
                   class="btn-ghost"
-                  >Download CLI <span aria-hidden="true">→</span></a
+                  >Windows CLI <span aria-hidden="true">→</span></a
                 >
               </div>
             </div>
@@ -482,7 +497,7 @@
             >
               <span class="plat-name">macOS <span>ARM</span></span>
               <span class="plat-desc">Apple Silicon</span>
-              <span class="plat-size">~15 MB</span>
+              <span class="plat-size">~18 MB</span>
             </a>
             <a
               class="plat"
@@ -490,7 +505,7 @@
             >
               <span class="plat-name">macOS <span>INTEL</span></span>
               <span class="plat-desc">x86_64</span>
-              <span class="plat-size">~16 MB</span>
+              <span class="plat-size">~19 MB</span>
             </a>
             <a
               class="plat"
@@ -498,15 +513,15 @@
             >
               <span class="plat-name">Linux <span>AMD64</span></span>
               <span class="plat-desc">x86_64 binary</span>
-              <span class="plat-size">~16 MB</span>
+              <span class="plat-size">~19 MB</span>
             </a>
           </div>
 
           <p class="dl-note">
-            The 16 MB figure is the CLI binary. The desktop installer is ~150 MB
-            because it bundles the Electron shell and update runtime. Every
-            release is built from this repository by the scripts in
-            <code>scripts/</code>.
+            The desktop installer bundles Electron, Node and uv. It is unsigned.
+            Verify the source and digest before installing, and follow your
+            device policy. To try reconciliation, download the CLI and use
+            synthetic data.
           </p>
 
           <div class="build">

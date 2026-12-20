@@ -887,6 +887,34 @@ html[lang="zh-CN"] .tag {
 
 /* ---------- Download ---------- */
 
+.release-summary {
+  display: flex;
+  align-items: center;
+  gap: 16px 32px;
+  flex-wrap: wrap;
+  margin-top: 28px;
+  padding: 22px 26px;
+  background: var(--green-soft);
+  border-radius: var(--r-card);
+}
+.release-summary div {
+  flex: 1 1 380px;
+}
+.release-summary h3 {
+  color: var(--green-deep);
+  font-size: 16px;
+}
+.release-summary p {
+  max-width: 76ch;
+  margin: 6px 0 0;
+  color: var(--body);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.release-summary + .dl-grid {
+  margin-top: 20px;
+}
+
 .dl-grid {
   display: grid;
   grid-template-columns: 1.25fr 0.75fr;
