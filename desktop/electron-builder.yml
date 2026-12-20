@@ -98,9 +98,16 @@ nsis:
   installerSidebar: ../assets/installer-sidebar.bmp
 mac:
   target:
-    - dir
+    - target: dmg
+      arch: [universal]
+  # The test DMG uses local signing only. Never select a developer identity.
+  identity: "-"
+  notarize: false
   icon: ../assets/gleam.icns
   # macOS 的语音输入走系统麦克风授权；没有这条声明，TCC 会直接终止进程，
   # 而不是弹授权框。
   extendInfo:
     NSMicrophoneUsageDescription: 语音输入需要使用麦克风（Voice input needs microphone access）
+dmg:
+  artifactName: Gleam-mac-universal.${ext}
+  writeUpdateInfo: false

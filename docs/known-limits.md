@@ -33,7 +33,7 @@
 | Go 工具链偶发读不到 std 或极慢 | 与代码无关，重跑即可；判据在 gonoise.sh |
 | 进程创建 1.5~2.7 秒/次；mktemp 形态不稳 | 脚本因此分钟级；mktemp 须过 cygpath |
 | doctor 的状态段只报位置与体量 | 是地图不是校验：不验完整性，也不判合格 |
-| 二进制未做代码签名与 Apple 公证 | 无付费开发者账号与发布渠道；Windows 上安装包与程序都会被 SmartScreen 拦一次，放行步骤写在 README |
+| Windows 未做 Authenticode 签名，Mac 测试包仅有 ad-hoc 签名 | Mac 测试包没有 Developer ID 和 Apple 公证，使用[手动安装与更新](../desktop/README.md)。Windows 首启提示见 README |
 | 更新包不校验签名，只核对来源域名与字节数 | 同上：没有签名密钥可比对；真要防中间人得先有发布签名 |
 | Go 工具链安装的校验和是尽力而为 | 官方 sha256 清单拉不到（断网 / 被墙）时只核对来源域名，响应里会标 `verified: false` |
 | 出网对账只认门控的字面量落点 | 扫不出自建的 http.Client；§4.6.34 |

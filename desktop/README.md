@@ -1,14 +1,27 @@
 # Gleam 桌面壳（Electron）
 
-> 状态：**Windows 可安装**。安装包是 NSIS 辅助安装（可选"所有人/仅我"、可改目录、完成页可勾选运行、
+> 状态：**Windows 可安装，macOS 提供通用测试包**。Windows 使用 NSIS 辅助安装（可选"所有人/仅我"、可改目录、完成页可勾选运行、
 > 自动建桌面快捷方式），装完即可用——内置了 Node 与 uv，用户不需要自己装环境。
 > 安装界面语言**按电脑区域自动选**：中国区域中文，其它区域英文。
-> **未做代码签名**（无付费账号），所以 Windows 上 SmartScreen 会拦一次，见 `docs/known-limits.md`。
-> Electron 固定为 `41.10.6`。
+> Windows 安装包没有 Authenticode 签名。macOS 使用本地签名，未做 Apple 公证。详见[已知限制](../docs/known-limits.md)。
 
 现有 `gleam app`（Edge `--app` 窗口）和 `gleam webui` 不受影响，这个目录是并行的一条路。
 
-## 安装与首启
+## macOS 通用测试包
+
+Apple 芯片与 Intel Mac 共用一个 DMG。选取 [macOS DMG](../.github/workflows/macos.yml)
+中两项原生验收均通过的运行记录，下载 `Gleam-mac-universal-adhoc` 并解压。构建产物保留 7 天。
+
+1. 在解压目录执行 `shasum -a 256 -c Gleam-mac-universal.dmg.sha256`，核对构建记录中的摘要。
+2. 打开磁盘映像，把 Gleam 拖到「应用程序」，推出映像后启动。新版也按此方式安装，测试包不自动更新。
+3. 本地签名无法证明开发者身份。若首次打开收到提示，请参阅 [Apple 的说明](https://support.apple.com/zh-cn/102445)。
+   如果来源、摘要或完整性有疑问，请停止安装。
+
+在 Mac 上安装 Xcode 命令行工具、Go 和 Node 后，从本目录运行 `npm ci` 和 `npm run pack:mac`。
+用 `python3 scripts/verify-mac.py "$TMPDIR/gleam-pack/Gleam-mac-universal.dmg"` 验证当前架构。
+验收会只读挂载、复制应用、核验签名、启动内置运行时、本地对账页和桌面窗口。使用临时配置及数据目录。
+
+## Windows 安装与首启
 
 ```
 用户双击安装包 → 选"所有人/仅我" → 选安装目录 → 安装（建桌面与开始菜单快捷方式）
@@ -41,7 +54,7 @@
 
 ```
 desktop/
-  package.json            electron 41.10.6（精确版本）、typescript、electron-builder
+  package.json            electron（精确版本）、typescript、electron-builder
   tsconfig.json
   electron-builder.yml    win: nsis（辅助安装、快捷方式、内置运行时随包、语言按区域）
   scripts/build-sidecar.mjs    go build ./cmd/gleam -> .sidecar/<platform>-<arch>/gleam[.exe]
@@ -144,9 +157,8 @@ SPIKE_DISPLAY=:77 SPIKE_OUT=/tmp/gspike/out python3 spike/sse-leak.py   # SSE �
 
 ## 待办
 
-- **macOS 实机验证**（没做过）：无边框窗口的拖拽区与自绘窗口按钮、最大化状态同步、macOS 红绿灯位置、
-  杀毒软件对 sidecar 的拦截。macOS 目前只到 `dir` 解包，没有 dmg。
-- **保持 Electron 在受支持的大版本上**（现在是 `41.10.6`），升级后重跑上面的验证。
+- **macOS 人工验证**：首次下载的系统提示、窗口拖动、最大化同步、红绿灯位置及后台引擎启动。
+- **保持 Electron 在受支持的大版本上**，升级后重跑上面的验证。
 - **签名 / 公证**（Authenticode、Apple notarization）、自动更新、Electron fuses。
 - 关窗口 → 托盘常驻（现在关窗口即退出）；sidecar 崩溃后带退避的自动重启（现在弹框后退出）。
 - Windows 上用 Job Object 兜住 sidecar 的整个进程树；POSIX 上 Electron 被 kill -9 时 sidecar 自己会退，

@@ -6,7 +6,10 @@ const { EventEmitter } = require('node:events');
 const path = require('node:path');
 const { loadTsModule } = require('./helpers/electron-harness');
 
-function createHarness(hostOverrides = {}, { packaged = true } = {}) {
+function createHarness(
+  hostOverrides = {},
+  { packaged = true, platform = 'win32' } = {},
+) {
   const handlers = new Map();
   const app = new EventEmitter();
   app.isPackaged = packaged;
@@ -47,7 +50,7 @@ function createHarness(hostOverrides = {}, { packaged = true } = {}) {
     },
     env: { APPIMAGE: 'test.AppImage' },
     reset: [protocolPath],
-  }).installUpdater(host);
+  }).installUpdater(host, platform);
 
   const event = { senderFrame: { parent: null, url: 'app://gleam/' } };
   return {
@@ -55,6 +58,21 @@ function createHarness(hostOverrides = {}, { packaged = true } = {}) {
     invoke: (name) => handlers.get(name)(event),
   };
 }
+
+test('the packaged Mac DMG never contacts the update feed or launches an installer', async () => {
+  const harness = createHarness(
+    { upstream: () => assert.fail('a manual update has no feed') },
+    { platform: 'darwin' },
+  );
+  for (const action of ['check', 'download', 'restart']) {
+    assert.deepEqual(await harness.invoke('desktop:update:' + action), {
+      ok: false,
+    });
+  }
+  assert.deepEqual(await harness.invoke('desktop:update:status'), {
+    kind: 'idle',
+  });
+});
 
 test('development mode exposes updater IPC without checking', async () => {
   const harness = createHarness({}, { packaged: false });
