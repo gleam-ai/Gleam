@@ -99,9 +99,27 @@ def exercise_pilot(root, origin, output):
             path = root / (side + ".csv")
             d.value.save_as(path)
             originals[path] = path.read_bytes()
-        click("desk-demo")
+        click("desk-start")
+        for i, path in enumerate(originals):
+            page.set_input_files(f"#src{i}", path)
         page.check("#allow")
+        click("language")
+        assert not page.is_checked("#allow")
+        for i, path in enumerate(originals):
+            assert (
+                page.locator(f"#src{i}").evaluate("el=>el.files[0]?.name")
+                == path.name
+            )
+        click("language")
+        click("reset")
+        click("approve")
+        click("desk-start")
+        assert page.locator("#src0").evaluate("el=>el.files.length") == 0
+        click("desk-home")
+        click("desk-demo")
+        page.fill("#headerLine0", "1")
         page.check("#preview")
+        page.check("#allow")
         shot("07-demo")
         click("headers")
         expect(page.locator("#map0date")).to_have_value("日期")
@@ -157,6 +175,14 @@ def exercise_pilot(root, origin, output):
             assert not page.is_checked("#restoreAllow")
             page.check("#restoreAllow")
             if not bad:
+                click("language")
+                click("language")
+                assert not page.is_checked("#restoreAllow")
+                assert (
+                    page.locator("#restore0").evaluate("el=>el.files[0]?.name")
+                    == "saved.json"
+                )
+                page.check("#restoreAllow")
                 shot("11-history")
             click("desk-replay")
             expect(page.locator("#message")).to_contain_text(
@@ -165,7 +191,9 @@ def exercise_pilot(root, origin, output):
         shot("12-resumed")
         click("report")
         shot("13-report")
-        assert b"740.00" in download("readable", ".html")
+        document = download("readable", ".html").decode("utf8")
+        assert "740.00" in document and "表头行" in document
+        assert "[object Object]" not in document
         assert b"X-12132" in download("csv", ".csv")
         assert json.loads(download("export", ".json")) == obj
         click("desk-home")
