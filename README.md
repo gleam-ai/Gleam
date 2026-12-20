@@ -13,7 +13,7 @@
 [![License](https://img.shields.io/github/license/gleam-ai/Gleam?color=22c55e)](LICENSE)
 [![Go](https://img.shields.io/badge/Go-1.22+-00ADD8?logo=go&logoColor=white)](https://go.dev/)
 
-[Download v0.0.47](https://github.com/gleam-ai/Gleam/releases/latest) · [Website](https://gleam.wangjn.top) · [Docs](docs/)
+[Download v0.0.48](https://github.com/gleam-ai/Gleam/releases/latest) · [Website](https://gleam.wangjn.top) · [Docs](docs/)
 
 </div>
 
@@ -21,22 +21,21 @@
 
 Gleam is an open-source, local-first platform for professional work. It combines an AI agent for general tasks with dedicated workflows that let people verify results against source records. Our first industry workflow is **bank reconciliation for company finance teams**.
 
-**Finance Pilot · 内部试用** — 企业财务和出纳可在本机核对一份银行流水和一份账簿，无需模型。已用虚构数据验证导入、逐笔复核、恢复和导出。真实财务人员试用尚未开展。下方公开版下载与内部试点包分开提供。参阅[中文试点指南](docs/finance-pilot.zh-CN.md)。
+**Finance Pilot · 内部试用** — 企业财务和出纳可在本机核对一份银行流水和一份账簿，无需模型。已用虚构数据验证导入、逐笔复核、恢复和导出。真实财务人员试用尚未开展。通用版 CLI 已提供试用入口，独立财务 Windows 安装包仍限内部使用。参阅[中文试点指南](docs/finance-pilot.zh-CN.md)。
 
 Local-first means that conversations, memory, tasks and audit records are stored locally by default. Cloud model calls, network tools, external MCP servers and other connected services may transmit data outside the device. See [SECURITY.md](SECURITY.md) and [known limits](docs/known-limits.md) for the present security boundaries.
 
-The Go core is distributed as a single **~16 MB** binary. The desktop shell (Electron) wraps it into a double-click installer (~150 MB) with bundled Node and uv runtimes.
+The Go core is distributed as a single **~19 MB** binary. The desktop shell (Electron) wraps it into a double-click installer (~150 MB) with bundled Node and uv runtimes.
 
 <img src="assets/screenshots/gleam-desktop-2026-10-23.png" alt="Gleam Desktop with CUA Integration">
 
-## What's new in v0.0.47
+## What's new in v0.0.48
 
-- **Unified fresh palette**: the App converges on one fixed brand green (`#0e6b4f` light / `#4cc38a` dark) with clean light surfaces, removing the layered warm-paper repaint and per-theme accent switchers
-- **Simpler appearance settings**: color mode (system / light / dark) and typography remain; legacy theme bundles and extra accents are gone
-- **Redesigned website**: the Chinese and English landing pages share a light paper-and-green visual system, with a single workbench switcher and version/date badges wired to the release owner
-- **Settings input fix**: text inputs use surface tokens instead of the browser's default field color
+- **Reconcile locally.** Run `gleam finance-local`, open the printed address and try the synthetic files. Review CSV or XLSX entries, trace differences to source rows and resume with both originals and your saved JSON. No model is required.
+- **Check model connections.** Interrupted streams are reported explicitly. An optional diagnostic checks multi-turn tool calls and may incur provider charges.
+- **Find and recover conversations.** Search across messages, retry with context and see when a transfer is incomplete.
 
-v0.0.46 added four permission tiers with `browser_use`, the finance reconciliation workspace, and release-gate fixes. Earlier releases (v0.0.27–v0.0.46) are documented in [CHANGELOG.md](CHANGELOG.md); per-version release notes and publishing guides are archived under [docs/releases/](docs/releases/).
+[Release notes](docs/releases/RELEASE-v0.0.48.md) · [Reconciliation guide](docs/finance-local.md) · [Earlier releases](CHANGELOG.md)
 
 ## What you get
 
@@ -60,7 +59,7 @@ Gleam aims to serve professionals handling sensitive documents and data, beginni
 | Internal audit / compliance | Inspect supporting records and flag exceptions | Traceable exception report | Planned exploration |
 | Banking | Check completeness of application materials | Preliminary checklist for human review | Planned exploration |
 
-The dedicated finance desk runs deterministic rules offline. It pairs one account's files in a single currency. Users review ambiguous matches and keep both originals with saved progress. The Windows pilot is separate from the public desktop release and the general agent's finance role. Local processing provides neither OS-level isolation nor financial compliance certification.
+The dedicated finance desk runs deterministic rules offline. It pairs one account's files in a single currency. Users review ambiguous matches and keep both originals with saved progress. The public CLI includes the local desk. Its dedicated Windows pilot installer remains internal. Local processing provides neither OS-level isolation nor financial compliance certification.
 
 ### Privacy and deployment goals
 
@@ -174,7 +173,7 @@ The desktop window and the CLI drive the embedded web UI over a local HTTP API (
 | Platform | Format | Notes |
 |----------|--------|-------|
 | **Windows** | NSIS installer (~150 MB) | Bundled Node + uv, tray icon, auto-update |
-| **Windows / macOS / Linux** | Single binary (~16 MB) | CLI + embedded web UI |
+| **Windows / macOS / Linux** | Single binary (~19 MB) | CLI + embedded web UI |
 
 Unsigned binaries — macOS Gatekeeper and Windows SmartScreen will prompt once on first run.
 
