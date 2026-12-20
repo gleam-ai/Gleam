@@ -23,21 +23,36 @@ concurrency:
 # The EdgeOne job needs the EDGEONE_PAGES_API_TOKEN repository secret
 # (Makers console -> Settings -> API Token). It fails loudly when it is missing.
 jobs:
+  package-pages:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      artifact: ${{ steps.identity.outputs.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # A full rerun gets a new name. Retrying only deploy reuses this output.
+      - id: identity
+        run: echo "name=github-pages-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          name: ${{ steps.identity.outputs.name }}
+          path: website
+
   deploy:
+    needs: package-pages
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
       - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: website
       - id: deployment
         uses: actions/deploy-pages@v5
+        with:
+          artifact_name: ${{ needs.package-pages.outputs.artifact }}
 
   deploy-edgeone:
     name: Deploy to EdgeOne Makers
