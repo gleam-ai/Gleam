@@ -23,6 +23,7 @@ struct GleamGoal: Identifiable, Equatable {
     var score: Int?
     var error: String?
     var chatText: String
+    var startedAt: String
 }
 
 struct GleamApproval: Identifiable, Equatable {
@@ -129,6 +130,10 @@ final class GleamEngine: ObservableObject {
         if let info = try await fetchInfo() {
             engineInfo = info
         }
+    }
+
+    func refreshMonitor() async throws {
+        try await refreshAll()
     }
 
     func createConversation() async throws -> String {
@@ -407,7 +412,8 @@ final class GleamEngine: ObservableObject {
                 conversationID: item["conversation_id"] as? String ?? "",
                 score: result?["score"] as? Int,
                 error: (result?["error"] as? String).map(GleamPlainError.sentence),
-                chatText: item["chat_text"] as? String ?? ""
+                chatText: item["chat_text"] as? String ?? "",
+                startedAt: Self.readableTime(item["started_at"])
             )
         }
     }
@@ -510,6 +516,23 @@ final class GleamEngine: ObservableObject {
             .replacingOccurrences(of: "+", with: "-")
             .replacingOccurrences(of: "/", with: "_")
             .replacingOccurrences(of: "=", with: "")
+    }
+
+    private static func readableTime(_ value: Any?) -> String {
+        let raw: String
+        if let text = value as? String {
+            raw = text
+        } else {
+            return ""
+        }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = iso.date(from: raw) ?? ISO8601DateFormatter().date(from: raw)
+        guard let date else { return raw }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "MM-dd HH:mm"
+        return formatter.string(from: date)
     }
 
     private static func sidecarExitReason(code: Int32, stderr: String) -> String {

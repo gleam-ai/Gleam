@@ -43,6 +43,7 @@ struct IOSAutomationView: View {
                     jobs.insert(text, at: 0)
                     goal = ""
                     note = prefs.t("提醒已保存在这台设备。", "Reminder saved on this device.")
+                    GleamNotify.request()
                     GleamNotify.taskFinished(title: "微光", body: text)
                 }
                 if !note.isEmpty {
@@ -84,13 +85,16 @@ struct IOSSettingsView: View {
                 }
             }
             Section(prefs.t("模型", "Model")) {
-                TextField(prefs.t("厂商", "Provider"), text: $store.providerName)
-                TextField(prefs.t("接口地址", "Base URL"), text: $store.baseURL)
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.URL)
-                TextField(prefs.t("模型", "Model"), text: $store.model)
-                    .textInputAutocapitalization(.never)
-                SecureField("API Key", text: $apiKey)
+                GleamModelPresetForm(
+                    providerID: $store.providerID,
+                    planKind: $store.planKind,
+                    model: $store.model,
+                    baseURL: $store.baseURL,
+                    apiKey: $apiKey,
+                    keySaved: store.hasModelKey,
+                    language: prefs.language,
+                    preferOpenAIChat: true
+                )
                 Button(prefs.t("保存到钥匙串", "Save to Keychain")) {
                     do {
                         try store.saveModelSettings(apiKey: apiKey)

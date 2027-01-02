@@ -16,6 +16,8 @@ final class IOSStore: ObservableObject {
     @Published var tasks: [IOSTask] = []
     @Published var needsModelForm = false
     @Published var providerName = GleamModelClient.defaultConfig.providerName
+    @Published var providerID = "tokendance"
+    @Published var planKind = "token"
     @Published var baseURL = GleamModelClient.defaultConfig.baseURL
     @Published var model = GleamModelClient.defaultConfig.model
 
@@ -28,9 +30,14 @@ final class IOSStore: ObservableObject {
             tasks = decoded
         }
         providerName = UserDefaults.standard.string(forKey: "gleam.ios.provider") ?? providerName
+        providerID = UserDefaults.standard.string(forKey: "gleam.ios.providerID") ?? providerID
+        planKind = UserDefaults.standard.string(forKey: "gleam.ios.plan") ?? planKind
         baseURL = UserDefaults.standard.string(forKey: "gleam.ios.baseURL") ?? baseURL
         model = UserDefaults.standard.string(forKey: "gleam.ios.model") ?? model
-        GleamNotify.request()
+        if let matched = GleamProviderCatalog.match(providerName: providerName, baseURL: baseURL) {
+            providerID = matched.providerID
+            planKind = matched.planKind
+        }
     }
 
     var hasModelKey: Bool {
@@ -38,7 +45,12 @@ final class IOSStore: ObservableObject {
     }
 
     func saveModelSettings(apiKey: String) throws {
+        if let preset = GleamProviderCatalog.provider(id: providerID) {
+            providerName = preset.name
+        }
         UserDefaults.standard.set(providerName, forKey: "gleam.ios.provider")
+        UserDefaults.standard.set(providerID, forKey: "gleam.ios.providerID")
+        UserDefaults.standard.set(planKind, forKey: "gleam.ios.plan")
         UserDefaults.standard.set(baseURL, forKey: "gleam.ios.baseURL")
         UserDefaults.standard.set(model, forKey: "gleam.ios.model")
         if !apiKey.isEmpty {
@@ -72,6 +84,7 @@ final class IOSStore: ObservableObject {
                 config: GleamModelConfig(providerName: providerName, baseURL: baseURL, model: model)
             )
             update(id: id, status: "success", result: reply)
+            GleamNotify.request()
             GleamNotify.taskFinished(title: "微光", body: "任务已完成。")
         } catch {
             let raw = (error as? GleamFinanceError)?.text ?? error.localizedDescription

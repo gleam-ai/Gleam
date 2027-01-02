@@ -1,7 +1,7 @@
 import SwiftUI
 
-enum MacSettingsTab: String, CaseIterable, Identifiable {
-    case appearance, llm, monitor, safety, engine, memory, general
+enum MacSettingsTab: String, CaseIterable, Identifiable, Hashable {
+    case appearance, general, llm, monitor, memory, safety, engine
 
     var id: String { rawValue }
 
@@ -17,17 +17,35 @@ enum MacSettingsTab: String, CaseIterable, Identifiable {
         case .general: return en ? "General" : "常规"
         }
     }
+
+    var symbol: String {
+        switch self {
+        case .appearance: "circle.lefthalf.filled"
+        case .general: "person"
+        case .llm: "cpu"
+        case .monitor: "waveform.path.ecg"
+        case .memory: "brain"
+        case .safety: "checkmark.shield"
+        case .engine: "gearshape.2"
+        }
+    }
+}
+
+@MainActor
+final class MacSettingsSession: ObservableObject {
+    @Published var tab: MacSettingsTab = .appearance
 }
 
 struct MacSettingsView: View {
     @Environment(\.gleamPalette) private var palette
     @EnvironmentObject private var engine: GleamEngine
     @EnvironmentObject private var prefs: MacPreferences
-    @Binding var tab: MacSettingsTab
+    @EnvironmentObject private var session: MacSettingsSession
     @State private var settings: [String: Any] = [:]
     @State private var note = ""
     @State private var apiKey = ""
-    @State private var provider = ""
+    @State private var providerID = "zhipu"
+    @State private var planKind = "token"
     @State private var model = ""
     @State private var baseURL = ""
     @State private var keySaved = false
@@ -35,31 +53,14 @@ struct MacSettingsView: View {
     @State private var memoryRows: [String] = []
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(prefs.t("通用", "General"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(palette.foregroundMuted)
-                settingsRow(.appearance)
-                settingsRow(.general)
-                Text(prefs.t("模型与任务", "Models and tasks"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(palette.foregroundMuted)
-                    .padding(.top, 10)
-                settingsRow(.llm)
-                settingsRow(.monitor)
-                settingsRow(.memory)
-                Text(prefs.t("本机", "This Mac"))
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(palette.foregroundMuted)
-                    .padding(.top, 10)
-                settingsRow(.safety)
-                settingsRow(.engine)
-                Spacer()
+        NavigationSplitView {
+            List(MacSettingsTab.allCases, selection: $session.tab) { item in
+                Label(item.title(prefs.language), systemImage: item.symbol)
+                    .tag(item)
             }
-            .padding(16)
-            .frame(width: 220)
-            Divider()
+            .navigationSplitViewColumnWidth(min: 168, ideal: 188, max: 220)
+            .listStyle(.sidebar)
+        } detail: {
             Form {
                 panel
                 if !note.isEmpty {
@@ -68,23 +69,17 @@ struct MacSettingsView: View {
                 }
             }
             .formStyle(.grouped)
-            .padding(12)
+            .navigationTitle(session.tab.title(prefs.language))
         }
+        .navigationSplitViewStyle(.balanced)
+        .frame(minWidth: 720, minHeight: 480)
         .background(palette.background)
         .task { await load() }
     }
 
-    private func settingsRow(_ item: MacSettingsTab) -> some View {
-        Button(item.title(prefs.language)) { tab = item }
-            .buttonStyle(.plain)
-            .foregroundStyle(tab == item ? palette.accent : palette.foreground)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.vertical, 4)
-    }
-
     @ViewBuilder
     private var panel: some View {
-        switch tab {
+        switch session.tab {
         case .appearance:
             Section(prefs.t("外观", "Appearance")) {
                 Picker(prefs.t("主题", "Theme"), selection: $prefs.theme) {
@@ -104,37 +99,22 @@ struct MacSettingsView: View {
             }
         case .llm:
             Section(prefs.t("模型", "Model")) {
-                TextField(prefs.t("厂商", "Provider"), text: $provider)
-                TextField(prefs.t("模型", "Model"), text: $model)
-                TextField(prefs.t("接口地址", "Base URL"), text: $baseURL)
-                SecureField(prefs.t("API Key", "API Key"), text: $apiKey)
-                if keySaved {
-                    Text(prefs.t("钥匙串里已有模型密钥。", "A model key is already in the Keychain."))
-                        .foregroundStyle(palette.foregroundMuted)
-                }
+                GleamModelPresetForm(
+                    providerID: $providerID,
+                    planKind: $planKind,
+                    model: $model,
+                    baseURL: $baseURL,
+                    apiKey: $apiKey,
+                    keySaved: keySaved,
+                    language: prefs.language
+                )
                 HStack {
                     Button(prefs.t("保存", "Save")) { Task { await saveModel() } }
                     Button(prefs.t("测试连接", "Test connection")) { Task { await testLLM() } }
                 }
             }
         case .monitor:
-            Section(prefs.t("任务监控", "Task monitor")) {
-                if engine.goals.isEmpty {
-                    Text(prefs.t("还没有任务。", "No tasks yet."))
-                        .foregroundStyle(palette.foregroundMuted)
-                }
-                ForEach(engine.goals) { goal in
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(goal.goal)
-                        Text(readableStatus(goal.status))
-                            .foregroundStyle(palette.foregroundMuted)
-                        if let error = goal.error, !error.isEmpty {
-                            Text(GleamPlainError.sentence(error))
-                                .foregroundStyle(palette.destructive)
-                        }
-                    }
-                }
-            }
+            monitorPanel
         case .safety:
             Section(prefs.t("安全", "Safety")) {
                 Text(prefs.t("写入与命令执行经过审批，记录留在本机。", "Writes and commands go through approval, and records stay on this machine."))
@@ -161,6 +141,57 @@ struct MacSettingsView: View {
         }
     }
 
+    private var monitorPanel: some View {
+        Group {
+            Section(prefs.t("概况", "Overview")) {
+                LabeledContent(prefs.t("进行中", "Running"), value: "\(count(status: "running"))")
+                LabeledContent(prefs.t("等待中", "Waiting"), value: "\(engine.approvals.count)")
+                LabeledContent(prefs.t("失败", "Failed"), value: "\(count(status: "failed"))")
+                LabeledContent(prefs.t("已完成", "Finished"), value: "\(finishedCount)")
+            }
+            Section(prefs.t("等待审批", "Waiting for approval")) {
+                if engine.approvals.isEmpty {
+                    Text(prefs.t("没有等待中的审批。", "No approvals waiting."))
+                        .foregroundStyle(palette.foregroundMuted)
+                }
+                ForEach(engine.approvals) { item in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(item.reason.isEmpty ? item.taskID : item.reason)
+                        Text(prefs.t("等待中", "Waiting"))
+                            .foregroundStyle(palette.foregroundMuted)
+                    }
+                }
+            }
+            Section(prefs.t("任务", "Tasks")) {
+                if engine.goals.isEmpty {
+                    Text(prefs.t("还没有任务。", "No tasks yet."))
+                        .foregroundStyle(palette.foregroundMuted)
+                }
+                ForEach(engine.goals) { goal in
+                    HStack(alignment: .firstTextBaseline) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(goal.goal)
+                            Text(readableStatus(goal.status))
+                                .foregroundStyle(statusColor(goal.status))
+                        }
+                        Spacer()
+                        Text(goal.startedAt.isEmpty ? prefs.t("时间未知", "Time unknown") : goal.startedAt)
+                            .font(.caption)
+                            .foregroundStyle(palette.foregroundMuted)
+                    }
+                }
+            }
+        }
+    }
+
+    private var finishedCount: Int {
+        engine.goals.filter { ["success", "partial", "cancelled"].contains($0.status) }.count
+    }
+
+    private func count(status: String) -> Int {
+        engine.goals.filter { $0.status == status }.count
+    }
+
     private func readableStatus(_ raw: String) -> String {
         switch raw {
         case "running": prefs.t("进行中", "Running")
@@ -169,6 +200,14 @@ struct MacSettingsView: View {
         case "cancelled": prefs.t("已停止", "Stopped")
         case "success": prefs.t("完成", "Done")
         default: raw.isEmpty ? prefs.t("未知", "Unknown") : raw
+        }
+    }
+
+    private func statusColor(_ raw: String) -> Color {
+        switch raw {
+        case "failed": palette.destructive
+        case "running": palette.accent
+        default: palette.foregroundMuted
         }
     }
 
@@ -185,13 +224,20 @@ struct MacSettingsView: View {
                 personaName = persona["name"] as? String ?? ""
             }
             if let llm = settings["llm"] as? [String: Any] {
-                provider = llm["provider"] as? String ?? llm["provider_id"] as? String ?? ""
+                let providerName = llm["provider"] as? String ?? llm["provider_id"] as? String ?? ""
                 model = llm["model"] as? String ?? ""
                 baseURL = llm["base_url"] as? String ?? ""
+                if let matched = GleamProviderCatalog.match(providerName: providerName, baseURL: baseURL) {
+                    providerID = matched.providerID
+                    planKind = matched.planKind
+                } else if !providerName.isEmpty || !baseURL.isEmpty {
+                    providerID = GleamProviderCatalog.customID
+                }
                 if llm["api_key_set"] as? Bool == true {
                     keySaved = true
                 }
             }
+            try await engine.refreshMonitor()
             let memory = try await engine.apiGET("/api/memory?q=%E7%9A%84&k=20")
             let hits = memory["hits"] as? [[String: Any]] ?? []
             memoryRows = hits.compactMap { $0["content"] as? String }
@@ -215,8 +261,11 @@ struct MacSettingsView: View {
                 try GleamKeychain.save(apiKey, service: "ai.gleam.mac", account: "model-api-key")
                 keySaved = true
             }
+            let providerName = GleamProviderCatalog.provider(id: providerID)?.name ?? providerID
             var llm: [String: Any] = [
-                "provider": provider,
+                "provider": providerID == GleamProviderCatalog.customID ? providerName : providerID,
+                "provider_id": providerID,
+                "plan": planKind,
                 "model": model,
                 "base_url": baseURL,
             ]
@@ -311,10 +360,10 @@ struct MacAutomationView: View {
 
 struct MacSafetyView: View {
     @Environment(\.gleamPalette) private var palette
+    @Environment(\.openSettings) private var openSettings
     @EnvironmentObject private var engine: GleamEngine
     @EnvironmentObject private var prefs: MacPreferences
-    @Binding var destination: GleamPrimaryDestination
-    @Binding var settingsTab: MacSettingsTab
+    @EnvironmentObject private var session: MacSettingsSession
     @State private var auditNote = ""
 
     var body: some View {
@@ -323,15 +372,15 @@ struct MacSafetyView: View {
                 Text(prefs.t("本地优先。写入与命令执行经过审批，记录留在本机。", "Local first. Writes and commands go through approval, and records stay on this machine."))
                     .foregroundStyle(palette.foregroundMuted)
                 Button(prefs.t("打开安全设置", "Open safety settings")) {
-                    settingsTab = .safety
-                    destination = .settings
+                    session.tab = .safety
+                    openSettings()
                 }
                 Button(prefs.t("查看审计记录", "View audit log")) {
                     Task { await loadAudit() }
                 }
                 Button(prefs.t("打开模型设置", "Open model settings")) {
-                    settingsTab = .llm
-                    destination = .settings
+                    session.tab = .llm
+                    openSettings()
                 }
                 if !auditNote.isEmpty {
                     Text(auditNote)
@@ -353,83 +402,6 @@ struct MacSafetyView: View {
             }
         } catch {
             auditNote = GleamPlainError.sentence(engine.apiErrorText(error))
-        }
-    }
-}
-
-struct MacOnboardingOverlay: View {
-    @Environment(\.gleamPalette) private var palette
-    @EnvironmentObject private var engine: GleamEngine
-    @EnvironmentObject private var prefs: MacPreferences
-    @Binding var isPresented: Bool
-    @State private var providers: [[String: Any]] = []
-    @State private var providerID = ""
-    @State private var apiKey = ""
-    @State private var mode = "plan_first"
-    @State private var note = ""
-
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.28).ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 12) {
-                Text(prefs.t("开始使用微光", "Start using Gleam"))
-                    .font(.system(size: 20, weight: .semibold))
-                Text(prefs.t("选一个厂商，填写 API Key，再选择安全模式。", "Choose a provider, enter an API key, then pick a safety mode."))
-                    .foregroundStyle(palette.foregroundMuted)
-                Picker(prefs.t("厂商", "Provider"), selection: $providerID) {
-                    ForEach(providers.indices, id: \.self) { index in
-                        let item = providers[index]
-                        Text(item["name"] as? String ?? item["id"] as? String ?? "provider")
-                            .tag(item["id"] as? String ?? "")
-                    }
-                }
-                SecureField("API Key", text: $apiKey)
-                    .textFieldStyle(.roundedBorder)
-                Picker(prefs.t("安全模式", "Safety mode"), selection: $mode) {
-                    Text(prefs.t("自动模式", "Auto")).tag("auto")
-                    Text(prefs.t("先规划模式", "Plan first")).tag("plan_first")
-                    Text(prefs.t("交互模式", "Interactive")).tag("interactive")
-                }
-                if !note.isEmpty {
-                    Text(note).font(.system(size: 12)).foregroundStyle(palette.destructive)
-                }
-                HStack {
-                    Button(prefs.t("稍后", "Later")) { isPresented = false }
-                    Spacer()
-                    Button(prefs.t("完成", "Finish")) { Task { await save() } }
-                        .buttonStyle(.glassProminent)
-                }
-            }
-            .padding(20)
-            .frame(width: 460)
-            .gleamControlGlass(cornerRadius: 16)
-        }
-        .task { await load() }
-    }
-
-    private func load() async {
-        do {
-            let json = try await engine.apiGET("/api/onboarding")
-            providers = json["providers"] as? [[String: Any]] ?? []
-            providerID = providers.first?["id"] as? String ?? ""
-        } catch {
-            note = GleamPlainError.sentence(engine.apiErrorText(error))
-        }
-    }
-
-    private func save() async {
-        do {
-            if !apiKey.isEmpty {
-                try GleamKeychain.save(apiKey, service: "ai.gleam.mac", account: "model-api-key")
-            }
-            _ = try await engine.apiPOST("/api/onboarding", body: [
-                "provider_id": providerID,
-                "api_key": apiKey,
-                "mode": mode,
-            ])
-            isPresented = false
-        } catch {
-            note = GleamPlainError.sentence(engine.apiErrorText(error))
         }
     }
 }

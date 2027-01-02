@@ -5,8 +5,10 @@ import UniformTypeIdentifiers
 
 struct MacRootView: View {
     @Environment(\.gleamPalette) private var palette
+    @Environment(\.openSettings) private var openSettingsWindow
     @EnvironmentObject private var engine: GleamEngine
     @EnvironmentObject private var prefs: MacPreferences
+    @EnvironmentObject private var settingsSession: MacSettingsSession
     @StateObject private var speech = GleamSpeech()
     @State private var destination: GleamPrimaryDestination = .workbench
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
@@ -18,8 +20,6 @@ struct MacRootView: View {
     @State private var mode: GleamTaskMode = .work
     @State private var permission: GleamPermission = .ask
     @State private var sending = false
-    @State private var settingsTab: MacSettingsTab = .appearance
-    @State private var showOnboarding = false
     @State private var importingFile = false
     @State private var photoItem: PhotosPickerItem?
     @State private var showPhotoPicker = false
@@ -69,9 +69,6 @@ struct MacRootView: View {
                     onSelectConversation: { selectedConversationID = $0 }
                 )
             }
-            if showOnboarding {
-                MacOnboardingOverlay(isPresented: $showOnboarding)
-            }
         }
         .background(palette.background)
         .fileImporter(isPresented: $importingFile, allowedContentTypes: [.item]) { result in
@@ -87,7 +84,6 @@ struct MacRootView: View {
         }
         .task {
             await engine.start()
-            await checkOnboarding()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             engine.shutdown()
@@ -129,9 +125,26 @@ struct MacRootView: View {
         case .automation:
             MacAutomationView()
         case .safety:
-            MacSafetyView(destination: $destination, settingsTab: $settingsTab)
+            MacSafetyView()
         case .settings:
-            MacSettingsView(tab: $settingsTab)
+            MacWorkbenchHome(
+                railOpen: $railOpen,
+                selectedConversationID: $selectedConversationID,
+                draft: $draft,
+                mode: $mode,
+                permission: $permission,
+                sending: sending,
+                attachments: attachments,
+                isListening: speech.isListening,
+                onSend: sendGoal,
+                onAttachFile: { importingFile = true },
+                onAttachPhoto: { showPhotoPicker = true },
+                onDictate: {
+                    speech.toggle { text in
+                        draft = text
+                    }
+                }
+            )
         }
     }
 
@@ -176,17 +189,7 @@ struct MacRootView: View {
     }
 
     private func openSettings(_ tab: MacSettingsTab) {
-        settingsTab = tab
-        destination = .settings
-    }
-
-    private func checkOnboarding() async {
-        guard engine.isReady else { return }
-        do {
-            let json = try await engine.apiGET("/api/onboarding")
-            showOnboarding = json["needs_onboarding"] as? Bool ?? false
-        } catch {
-            showOnboarding = false
-        }
+        settingsSession.tab = tab
+        openSettingsWindow()
     }
 }
