@@ -50,7 +50,7 @@ enum GleamPrimaryDestination: String, CaseIterable, Identifiable, Hashable {
         switch (self, language) {
         case (.workbench, .zh): "工作台"
         case (.finance, .zh): "财务"
-        case (.library, .zh): "资料与能力"
+        case (.library, .zh): "资料"
         case (.automation, .zh): "自动化"
         case (.safety, .zh): "安全"
         case (.settings, .zh): "设置"

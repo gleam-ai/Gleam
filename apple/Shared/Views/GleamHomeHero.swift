@@ -13,19 +13,20 @@ struct GleamHomeHero: View {
                     .tracking(1.5)
                     .foregroundStyle(palette.foregroundMuted)
             }
-            .padding(.bottom, 25)
+            .padding(.bottom, 14)
 
-            Text("把想法，\n照进现实。")
-                .font(.system(size: 40, weight: .medium, design: .serif))
-                .tracking(-1.5)
+            Text("把想法，照进现实。")
+                .font(.system(size: 26, weight: .medium, design: .serif))
+                .tracking(-1.2)
                 .foregroundStyle(palette.foreground)
                 .fixedSize(horizontal: false, vertical: true)
 
             Text(GleamCopy.homeDescription)
                 .font(.system(size: 13))
                 .foregroundStyle(palette.foregroundMuted)
-                .lineSpacing(6)
-                .padding(.top, 18)
+                .lineSpacing(3)
+                .padding(.top, 8)
+                .lineLimit(2)
                 .frame(maxWidth: 360, alignment: .leading)
 
             VStack(spacing: 0) {
@@ -38,7 +39,7 @@ struct GleamHomeHero: View {
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.top, 32)
+            .padding(.top, 12)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -58,7 +59,7 @@ private struct GleamStarterRow: View {
                 .font(.system(size: 11))
                 .foregroundStyle(palette.foregroundMuted)
         }
-        .padding(.vertical, 10)
+        .padding(.vertical, 7)
         .overlay(alignment: .top) {
             Rectangle()
                 .fill(palette.borderSubtle)

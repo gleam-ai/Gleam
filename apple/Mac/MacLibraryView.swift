@@ -177,10 +177,15 @@ struct MacLibraryView: View {
                 }
             case .growth:
                 let json = try await engine.apiGET("/api/growth")
-                rows = [String(describing: json["stats"] ?? json)]
+                if let stats = json["stats"] as? [String: Any] {
+                    let tasks = stats["tasks"] as? Int ?? stats["total"] as? Int
+                    rows = [tasks.map { prefs.t("任务 \($0) 条", "\($0) tasks") } ?? prefs.t("已读取使用回顾。", "Usage review loaded.")]
+                } else {
+                    rows = [prefs.t("已读取使用回顾。", "Usage review loaded.")]
+                }
                 let recent = try await engine.apiGET("/api/growth/recent?n=20")
                 let entries = recent["entries"] as? [[String: Any]] ?? []
-                rows.append(contentsOf: entries.map { String(describing: $0) })
+                rows.append(contentsOf: entries.compactMap { $0["goal"] as? String ?? $0["title"] as? String })
             case .skills:
                 let json = try await engine.apiGET("/api/skills")
                 let skills = json["skills"] as? [[String: Any]] ?? []
@@ -197,10 +202,12 @@ struct MacLibraryView: View {
             case .market:
                 let skills = try await engine.apiGET("/api/market/skills")
                 let mcp = try await engine.apiGET("/api/market/mcp")
-                rows = ["skills: \(String(describing: skills))", "mcp: \(String(describing: mcp))"]
+                let skillItems = skills["skills"] as? [[String: Any]] ?? skills["items"] as? [[String: Any]] ?? []
+                let mcpItems = mcp["servers"] as? [[String: Any]] ?? mcp["items"] as? [[String: Any]] ?? []
+                rows = skillItems.compactMap { $0["name"] as? String } + mcpItems.compactMap { $0["name"] as? String }
+                if rows.isEmpty { note = prefs.t("扩展目录是空的。", "The catalog is empty.") }
             case .geo:
-                let json = try await engine.apiGET("/api/geo")
-                rows = [String(describing: json)]
+                rows = [prefs.t("内容分析会检查文本是否容易被检索。", "Content analysis checks whether text is easy to retrieve.")]
             }
         } catch {
             note = engine.apiErrorText(error)
@@ -222,7 +229,11 @@ struct MacLibraryView: View {
     private func analyzeGEO() async {
         do {
             let json = try await engine.apiPOST("/api/geo/analyze", body: ["content": geoText])
-            note = String(describing: json)
+            if let summary = json["summary"] as? String, !summary.isEmpty {
+                note = summary
+            } else {
+                note = prefs.t("分析完成。", "Analysis finished.")
+            }
             await load()
         } catch {
             note = engine.apiErrorText(error)

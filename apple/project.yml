@@ -58,6 +58,8 @@ targets:
         NSSupportsSuddenTermination: false
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        NSMicrophoneUsageDescription: 听写需要使用麦克风。
+        NSSpeechRecognitionUsageDescription: 听写需要语音识别。
   GleamIOS:
     type: application
     platform: iOS
@@ -94,6 +96,9 @@ targets:
           - UIInterfaceOrientationLandscapeRight
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        NSMicrophoneUsageDescription: 听写需要使用麦克风。
+        NSSpeechRecognitionUsageDescription: 听写需要语音识别。
+        NSPhotoLibraryUsageDescription: 附加照片时需要访问相册。
 schemes:
   GleamMac:
     build:

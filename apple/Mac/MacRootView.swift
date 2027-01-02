@@ -1,12 +1,15 @@
 import AppKit
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 struct MacRootView: View {
     @Environment(\.gleamPalette) private var palette
     @EnvironmentObject private var engine: GleamEngine
+    @EnvironmentObject private var prefs: MacPreferences
+    @StateObject private var speech = GleamSpeech()
     @State private var destination: GleamPrimaryDestination = .workbench
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
-    @State private var sidebarWidth: CGFloat = 248
     @State private var railOpen = false
     @State private var terminalOpen = false
     @State private var paletteOpen = false
@@ -17,16 +20,21 @@ struct MacRootView: View {
     @State private var sending = false
     @State private var settingsTab: MacSettingsTab = .appearance
     @State private var showOnboarding = false
-    @EnvironmentObject private var prefs: MacPreferences
+    @State private var importingFile = false
+    @State private var photoItem: PhotosPickerItem?
+    @State private var showPhotoPicker = false
+    @State private var attachments: [String] = []
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             MacTaskSidebar(
+                destination: $destination,
                 selectedConversationID: $selectedConversationID,
                 onNewTask: startNewTask,
-                onOpenPalette: { paletteOpen = true }
+                onOpenPalette: { paletteOpen = true },
+                onOpenSettings: { openSettings(.appearance) }
             )
-            .navigationSplitViewColumnWidth(min: 200, ideal: sidebarWidth, max: 360)
+            .navigationSplitViewColumnWidth(min: 220, ideal: 248, max: 320)
         } detail: {
             VStack(spacing: 0) {
                 detail
@@ -37,24 +45,17 @@ struct MacRootView: View {
             .background(palette.background)
         }
         .navigationSplitViewStyle(.balanced)
+        .navigationTitle(destination.title(language: prefs.language))
         .toolbar {
             ToolbarItem(placement: .navigation) {
-                GleamWordmark()
-            }
-            ToolbarItem(placement: .principal) {
-                MacPrimaryNav(destination: $destination)
+                GleamMarkImage(size: 18)
             }
             ToolbarItemGroup(placement: .primaryAction) {
                 Button("搜索", systemImage: "magnifyingglass") { paletteOpen = true }
                     .help("搜索任务与功能")
                     .keyboardShortcut("k", modifiers: .command)
-                Button("设置", systemImage: "slider.horizontal.3") {
-                    destination = .settings
-                }
-                Button("现场", systemImage: "waveform.path.ecg") { railOpen.toggle() }
-                    .help("展开现场栏")
-                Button("终端", systemImage: "rectangle.split.1x2") { terminalOpen.toggle() }
-                    .help("打开终端面板")
+                Button("设置", systemImage: "gearshape") { openSettings(.appearance) }
+                    .keyboardShortcut(",", modifiers: .command)
             }
         }
         .overlay {
@@ -73,12 +74,29 @@ struct MacRootView: View {
             }
         }
         .background(palette.background)
+        .fileImporter(isPresented: $importingFile, allowedContentTypes: [.item]) { result in
+            if case .success(let url) = result {
+                attachments.append(url.lastPathComponent)
+            }
+        }
+        .photosPicker(isPresented: $showPhotoPicker, selection: $photoItem, matching: .images)
+        .onChange(of: photoItem) { _, item in
+            guard item != nil else { return }
+            attachments.append("照片")
+            photoItem = nil
+        }
         .task {
             await engine.start()
             await checkOnboarding()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             engine.shutdown()
+        }
+        .onChange(of: engine.needsModelSettings) { _, needed in
+            if needed {
+                openSettings(.llm)
+                engine.needsModelSettings = false
+            }
         }
     }
 
@@ -93,7 +111,16 @@ struct MacRootView: View {
                 mode: $mode,
                 permission: $permission,
                 sending: sending,
-                onSend: sendGoal
+                attachments: attachments,
+                isListening: speech.isListening,
+                onSend: sendGoal,
+                onAttachFile: { importingFile = true },
+                onAttachPhoto: { showPhotoPicker = true },
+                onDictate: {
+                    speech.toggle { text in
+                        draft = text
+                    }
+                }
             )
         case .finance:
             MacFinanceView()
@@ -111,6 +138,7 @@ struct MacRootView: View {
     private func startNewTask() {
         selectedConversationID = nil
         draft = ""
+        attachments = []
         destination = .workbench
         Task {
             if engine.isReady {
@@ -120,10 +148,19 @@ struct MacRootView: View {
     }
 
     private func sendGoal() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !attachments.isEmpty {
+            text += "\n附件：\(attachments.joined(separator: "、"))"
+        }
         guard text.count >= 2, !sending else { return }
         sending = true
         Task {
+            if await engine.modelKeyMissing() {
+                engine.lastSubmitMessage = "还没有可用的模型密钥。请在模型设置里填写 API Key。"
+                openSettings(.llm)
+                sending = false
+                return
+            }
             var convo = selectedConversationID
             if convo == nil, engine.isReady {
                 convo = try? await engine.createConversation()
@@ -132,9 +169,15 @@ struct MacRootView: View {
             await engine.submit(goal: text, taskMode: mode, permission: permission, conversationID: convo)
             if engine.lastSubmitMessage.hasPrefix("任务已提交") {
                 draft = ""
+                attachments = []
             }
             sending = false
         }
+    }
+
+    private func openSettings(_ tab: MacSettingsTab) {
+        settingsTab = tab
+        destination = .settings
     }
 
     private func checkOnboarding() async {
@@ -145,33 +188,5 @@ struct MacRootView: View {
         } catch {
             showOnboarding = false
         }
-    }
-}
-
-private struct MacPrimaryNav: View {
-    @Environment(\.gleamPalette) private var palette
-    @EnvironmentObject private var prefs: MacPreferences
-    @Binding var destination: GleamPrimaryDestination
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(GleamPrimaryDestination.allCases) { item in
-                Button(item.title(language: prefs.language)) {
-                    destination = item
-                }
-                .buttonStyle(.plain)
-                .font(.system(size: 13, weight: destination == item ? .semibold : .regular))
-                .foregroundStyle(destination == item ? palette.foreground : palette.foregroundMuted)
-                .padding(.horizontal, 12)
-                .frame(height: 32)
-                .background(
-                    destination == item ? palette.navSelection : Color.clear,
-                    in: RoundedRectangle(cornerRadius: 6, style: .continuous)
-                )
-                .accessibilityLabel(item.title(language: prefs.language))
-            }
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("主导航")
     }
 }

@@ -3,9 +3,12 @@ import SwiftUI
 struct MacTaskSidebar: View {
     @Environment(\.gleamPalette) private var palette
     @EnvironmentObject private var engine: GleamEngine
+    @EnvironmentObject private var prefs: MacPreferences
+    @Binding var destination: GleamPrimaryDestination
     @Binding var selectedConversationID: String?
     var onNewTask: () -> Void
     var onOpenPalette: () -> Void
+    var onOpenSettings: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -88,10 +91,27 @@ struct MacTaskSidebar: View {
 
             Spacer()
 
-            VStack(alignment: .leading, spacing: 4) {
-                sidebarFoot("个人资料", symbol: "person.crop.circle")
-                sidebarFoot("帮助", symbol: "questionmark.circle")
-                sidebarFoot("设置", symbol: "gearshape")
+            VStack(alignment: .leading, spacing: 2) {
+                ForEach(GleamPrimaryDestination.allCases.filter { $0 != .settings }) { item in
+                    Button {
+                        destination = item
+                    } label: {
+                        Label(item.title(language: prefs.language), systemImage: item.symbol)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(destination == item ? palette.accent : palette.foregroundMuted)
+                    .padding(.horizontal, 8)
+                    .frame(minHeight: 28)
+                }
+                Button(action: onOpenSettings) {
+                    Label(prefs.t("设置", "Settings"), systemImage: "gearshape")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(destination == .settings ? palette.accent : palette.foregroundMuted)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 28)
             }
             .padding(12)
         }
@@ -112,14 +132,6 @@ struct MacTaskSidebar: View {
         }
     }
 
-    private func sidebarFoot(_ title: String, symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.system(size: 13))
-            .foregroundStyle(palette.foregroundMuted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 8)
-            .frame(minHeight: 32)
-    }
 }
 
 struct MacWorkbenchHome: View {
@@ -131,7 +143,12 @@ struct MacWorkbenchHome: View {
     @Binding var mode: GleamTaskMode
     @Binding var permission: GleamPermission
     var sending: Bool
+    var attachments: [String] = []
+    var isListening: Bool = false
     var onSend: () -> Void
+    var onAttachFile: () -> Void = {}
+    var onAttachPhoto: () -> Void = {}
+    var onDictate: () -> Void = {}
 
     var body: some View {
         HStack(spacing: 0) {
@@ -156,7 +173,12 @@ struct MacWorkbenchHome: View {
                     mode: $mode,
                     permission: $permission,
                     sendEnabled: !sending,
-                    onSend: onSend
+                    attachments: attachments,
+                    isListening: isListening,
+                    onSend: onSend,
+                    onAttachFile: onAttachFile,
+                    onAttachPhoto: onAttachPhoto,
+                    onDictate: onDictate
                 )
                 .frame(maxWidth: 760)
                 .padding(.horizontal, 36)
@@ -181,9 +203,7 @@ struct MacWorkbenchHome: View {
             banner("正在启动现有 gleam 引擎…", tone: palette.foregroundMuted)
         case .ready:
             if !engine.lastSubmitMessage.isEmpty {
-                banner(engine.lastSubmitMessage, tone: palette.foreground)
-            } else if !engine.engineInfo.isEmpty {
-                banner("\(engine.engineInfo) · \(engine.dataDirectoryNote)", tone: palette.foregroundMuted)
+                banner(GleamPlainError.sentence(engine.lastSubmitMessage), tone: palette.foreground)
             }
         case .failed(let reason):
             banner("引擎未能启动：\(reason)", tone: palette.destructive)
@@ -214,7 +234,7 @@ struct MacWorkbenchHome: View {
                     }
                     GleamStatusLabel(status: status(for: goal.status))
                     if let error = goal.error, !error.isEmpty {
-                        Text(error)
+                        Text(GleamPlainError.sentence(error))
                             .font(.system(size: 12))
                             .foregroundStyle(palette.destructive)
                     } else if !goal.chatText.isEmpty {

@@ -6,11 +6,16 @@ struct GleamComposer: View {
     @Binding var mode: GleamTaskMode
     @Binding var permission: GleamPermission
     var sendEnabled: Bool = true
+    var attachments: [String] = []
+    var isListening: Bool = false
     var onSend: () -> Void = {}
+    var onAttachFile: (() -> Void)?
+    var onAttachPhoto: (() -> Void)?
+    var onDictate: (() -> Void)?
     @FocusState private var focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(GleamCopy.composerHeading)
                     .font(.headline)
@@ -33,8 +38,29 @@ struct GleamComposer: View {
                 .accessibilityLabel("任务输入")
                 .onSubmit(sendIfPossible)
 
+            if !attachments.isEmpty {
+                Text(attachments.joined(separator: " · "))
+                    .font(.system(size: 11))
+                    .foregroundStyle(palette.foregroundMuted)
+                    .lineLimit(2)
+            }
+
             HStack(spacing: 8) {
-                modePicker
+                if let onAttachFile {
+                    Button("文件", systemImage: "paperclip", action: onAttachFile)
+                        .labelStyle(.iconOnly)
+                        .accessibilityLabel("附加文件")
+                }
+                if let onAttachPhoto {
+                    Button("照片", systemImage: "photo", action: onAttachPhoto)
+                        .labelStyle(.iconOnly)
+                        .accessibilityLabel("附加照片")
+                }
+                if let onDictate {
+                    Button(isListening ? "停止听写" : "听写", systemImage: isListening ? "stop.circle" : "mic", action: onDictate)
+                        .labelStyle(.iconOnly)
+                        .accessibilityLabel(isListening ? "停止听写" : "听写")
+                }
                 Spacer()
                 permissionMenu
                 Button("发送", action: sendIfPossible)
@@ -42,8 +68,9 @@ struct GleamComposer: View {
                     .disabled(!canSend)
                     .accessibilityLabel("发送")
             }
+            modePicker
         }
-        .padding(16)
+        .padding(12)
         .gleamControlGlass(cornerRadius: 14)
     }
 

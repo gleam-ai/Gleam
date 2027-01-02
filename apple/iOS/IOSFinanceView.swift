@@ -3,76 +3,68 @@ import UniformTypeIdentifiers
 
 struct IOSFinanceView: View {
     @Environment(\.gleamPalette) private var palette
-    @EnvironmentObject private var store: IOSStore
     @EnvironmentObject private var prefs: IOSPreferences
     @State private var importing = false
+    @State private var pickingLeft = true
     @State private var leftName = ""
     @State private var rightName = ""
-    @State private var leftRows: [String] = []
-    @State private var rightRows: [String] = []
-    @State private var viewed: Set<String> = []
-    @State private var pickingLeft = true
+    @State private var leftCSV = ""
+    @State private var rightCSV = ""
     @State private var note = ""
+    @State private var result: GleamFinanceResult?
+    @State private var viewed: Set<String> = []
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text(prefs.t("财务工作台", "Finance workbench"))
-                    .font(.title2.weight(.semibold))
+        Form {
+            Section(prefs.t("财务", "Finance")) {
                 Text(prefs.t(
-                    "用文件选择器导入银行流水和财务账，然后逐笔审阅。结果供人工复核，不是审计结论。",
-                    "Import a bank statement and ledger with the document picker, then review each line. Results are for human review."
+                    "导入银行流水和财务账，在这台设备上核对并逐笔审阅。结果供人工复核，不是审计结论。",
+                    "Import a bank statement and ledger, then reconcile and review each line on this device."
                 ))
-                .font(.subheadline)
                 .foregroundStyle(palette.foregroundMuted)
-
-                Text(store.engineNote)
-                    .font(.footnote)
-                    .foregroundStyle(palette.warning)
-
-                Button(prefs.t("导入左侧 CSV", "Import left CSV")) {
+                Button(prefs.t("导入银行流水", "Import bank CSV")) {
                     pickingLeft = true
                     importing = true
                 }
-                .buttonStyle(.glassProminent)
-                .accessibilityLabel(prefs.t("导入左侧 CSV", "Import left CSV"))
-
-                Button(prefs.t("导入右侧 CSV", "Import right CSV")) {
+                Button(prefs.t("导入财务账", "Import ledger CSV")) {
                     pickingLeft = false
                     importing = true
                 }
-                .buttonStyle(.glass)
-
+                Button(prefs.t("载入示例并对账", "Load samples and reconcile"), action: loadSamplesAndRun)
                 if !leftName.isEmpty {
-                    Text("\(prefs.t("左侧", "Left")) · \(leftName)").font(.subheadline)
+                    LabeledContent(prefs.t("银行流水", "Bank"), value: leftName)
                 }
                 if !rightName.isEmpty {
-                    Text("\(prefs.t("右侧", "Right")) · \(rightName)").font(.subheadline)
+                    LabeledContent(prefs.t("财务账", "Ledger"), value: rightName)
                 }
-
+                Button(prefs.t("开始对账", "Reconcile"), action: run)
+                    .disabled(leftCSV.isEmpty || rightCSV.isEmpty)
                 if !note.isEmpty {
-                    Text(note).font(.footnote).foregroundStyle(palette.foregroundMuted)
-                }
-
-                Text(prefs.t("逐笔审阅", "Line review"))
-                    .font(.headline)
-                ForEach(reviewRows, id: \.self) { row in
-                    HStack(alignment: .top) {
-                        Text(row)
-                            .font(.footnote.monospaced())
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        Button(viewed.contains(row) ? prefs.t("已看过", "Viewed") : prefs.t("标为已看", "Mark viewed")) {
-                            viewed.insert(row)
-                        }
-                        .buttonStyle(.glass)
-                    }
-                    .padding(10)
-                    .gleamQuietSurface(cornerRadius: 8)
+                    Text(note)
                 }
             }
-            .padding(20)
+            if let result {
+                Section(prefs.t("合计", "Totals")) {
+                    LabeledContent(prefs.t("左侧合计", "Left total"), value: result.leftTotal)
+                    LabeledContent(prefs.t("右侧合计", "Right total"), value: result.rightTotal)
+                    LabeledContent(prefs.t("差额（右减左）", "Difference"), value: result.difference)
+                    LabeledContent(prefs.t("已匹配", "Matched"), value: "\(result.matched)")
+                }
+                Section(prefs.t("逐笔审阅", "Line review")) {
+                    ForEach(result.rows) { row in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("\(row.transactionID) · \(row.statusTitle)")
+                            Text(reviewDetail(row))
+                                .font(.footnote)
+                                .foregroundStyle(palette.foregroundMuted)
+                            Button(viewed.contains(row.id) ? prefs.t("已看过", "Viewed") : prefs.t("标为已看", "Mark viewed")) {
+                                viewed.insert(row.id)
+                            }
+                        }
+                    }
+                }
+            }
         }
-        .background(palette.background)
         .navigationTitle(prefs.t("财务", "Finance"))
         .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText, .data]) { result in
             switch result {
@@ -84,9 +76,15 @@ struct IOSFinanceView: View {
         }
     }
 
-    private var reviewRows: [String] {
-        leftRows.enumerated().map { "L\($0.offset + 1) \($0.element)" }
-            + rightRows.enumerated().map { "R\($0.offset + 1) \($0.element)" }
+    private func reviewDetail(_ row: GleamFinanceRow) -> String {
+        var parts: [String] = []
+        if !row.leftAmount.isEmpty || !row.leftDate.isEmpty {
+            parts.append("左 \(row.leftDate) \(row.leftAmount)")
+        }
+        if !row.rightAmount.isEmpty || !row.rightDate.isEmpty {
+            parts.append("右 \(row.rightDate) \(row.rightAmount)")
+        }
+        return parts.joined(separator: " · ")
     }
 
     private func importFile(_ url: URL) {
@@ -96,27 +94,35 @@ struct IOSFinanceView: View {
         }
         do {
             let text = try String(contentsOf: url, encoding: .utf8)
-            let rows = text.split(whereSeparator: \.isNewline).map(String.init)
             if pickingLeft {
                 leftName = url.lastPathComponent
-                leftRows = rows
+                leftCSV = text
             } else {
                 rightName = url.lastPathComponent
-                rightRows = rows
+                rightCSV = text
             }
-            if store.engineReachable {
-                note = prefs.t(
-                    "文件已导入。这台设备上的引擎若能读到这些文件，才能做对账；当前只提供逐笔审阅。",
-                    "Files imported. Reconciliation can run only if a reachable engine can read them. This screen currently offers line review."
-                )
-            } else {
-                note = prefs.t(
-                    "文件已导入，可逐笔审阅。对账没有运行：这台设备连不上 Go 引擎，也不会假装核对已经完成。",
-                    "Files imported for line review. Reconciliation did not run because no Go engine is reachable."
-                )
-            }
+            note = prefs.t("文件已导入。", "File imported.")
         } catch {
             note = error.localizedDescription
+        }
+    }
+
+    private func loadSamplesAndRun() {
+        leftCSV = GleamFinance.sampleCSV(named: "demo-bank.csv") ?? ""
+        rightCSV = GleamFinance.sampleCSV(named: "demo-book.csv") ?? ""
+        leftName = leftCSV.isEmpty ? "" : "demo-bank.csv"
+        rightName = rightCSV.isEmpty ? "" : "demo-book.csv"
+        run()
+    }
+
+    private func run() {
+        do {
+            result = try GleamFinance.reconcile(leftName: leftName, leftCSV: leftCSV, rightName: rightName, rightCSV: rightCSV)
+            viewed = []
+            note = prefs.t("核对完成。结果供人工复核，不是审计结论。", "Check finished. Results are for human review.")
+        } catch {
+            result = nil
+            note = (error as? GleamFinanceError)?.text ?? error.localizedDescription
         }
     }
 }

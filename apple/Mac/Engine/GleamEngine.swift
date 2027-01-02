@@ -56,6 +56,7 @@ final class GleamEngine: ObservableObject {
     @Published private(set) var dataDirectoryNote: String = ""
     @Published var lastSubmitMessage: String = ""
     @Published var terminalLines: [String] = []
+    @Published var needsModelSettings = false
 
     private var process: Process?
     private var stdinHandle: FileHandle?
@@ -158,7 +159,10 @@ final class GleamEngine: ObservableObject {
             let taskID = json["task_id"] as? String ?? ""
             let warning = json["warning"] as? String
             if let warning, !warning.isEmpty {
-                lastSubmitMessage = warning
+                lastSubmitMessage = GleamPlainError.sentence(warning)
+                if GleamPlainError.isMissingKey(warning) {
+                    needsModelSettings = true
+                }
             } else if taskID.isEmpty {
                 lastSubmitMessage = "引擎已响应，但没有返回任务编号。"
             } else {
@@ -167,8 +171,26 @@ final class GleamEngine: ObservableObject {
             appendEvent("goal", lastSubmitMessage)
             try await refreshAll()
         } catch {
-            lastSubmitMessage = "发送失败：\((error as? EngineError)?.text ?? error.localizedDescription)"
+            let raw = (error as? EngineError)?.text ?? error.localizedDescription
+            lastSubmitMessage = GleamPlainError.sentence(raw)
+            if GleamPlainError.isMissingKey(raw) {
+                needsModelSettings = true
+            }
             appendEvent("goal", lastSubmitMessage)
+        }
+    }
+
+    func modelKeyMissing() async -> Bool {
+        if let key = GleamKeychain.read(service: "ai.gleam.mac", account: "model-api-key"), !key.isEmpty {
+            return false
+        }
+        guard isReady else { return false }
+        do {
+            let json = try await apiGET("/api/settings")
+            let llm = json["llm"] as? [String: Any]
+            return llm?["api_key_set"] as? Bool != true
+        } catch {
+            return false
         }
     }
 
@@ -384,7 +406,7 @@ final class GleamEngine: ObservableObject {
                 status: item["status"] as? String ?? "",
                 conversationID: item["conversation_id"] as? String ?? "",
                 score: result?["score"] as? Int,
-                error: result?["error"] as? String,
+                error: (result?["error"] as? String).map(GleamPlainError.sentence),
                 chatText: item["chat_text"] as? String ?? ""
             )
         }
