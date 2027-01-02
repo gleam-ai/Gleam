@@ -1,19 +1,24 @@
 import SwiftUI
 
+struct GleamMarkImage: View {
+    var size: CGFloat = 22
+
+    var body: some View {
+        Image("GleamMark")
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
+    }
+}
+
 struct GleamWordmark: View {
     @Environment(\.gleamPalette) private var palette
 
     var body: some View {
         HStack(spacing: 8) {
-            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                .fill(palette.accent)
-                .frame(width: 22, height: 22)
-                .overlay {
-                    Capsule()
-                        .fill(palette.onAccent)
-                        .frame(width: 12, height: 3)
-                        .rotationEffect(.degrees(-28))
-                }
+            GleamMarkImage(size: 22)
             VStack(alignment: .leading, spacing: 0) {
                 Text(GleamCopy.wordmark)
                     .font(.system(size: 13, weight: .semibold))

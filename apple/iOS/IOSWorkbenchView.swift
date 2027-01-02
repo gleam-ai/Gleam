@@ -28,6 +28,10 @@ struct IOSWorkbenchView: View {
         .navigationTitle(prefs.t("微光", "Gleam"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                GleamMarkImage(size: 22)
+                    .accessibilityLabel(prefs.t("微光", "Gleam"))
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button(prefs.t("我的", "Profile")) { showProfile = true }
                     .accessibilityLabel(prefs.t("我的", "Profile"))
