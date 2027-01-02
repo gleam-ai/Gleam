@@ -1,0 +1,114 @@
+name: Gleam
+options:
+  bundleIdPrefix: ai.gleam
+  deploymentTarget:
+    macOS: "26.0"
+    iOS: "26.0"
+  xcodeVersion: "27.2"
+  createIntermediateGroups: true
+  generateEmptyDirectories: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MACOSX_DEPLOYMENT_TARGET: "26.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "26.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+targets:
+  GleamMac:
+    type: application
+    platform: macOS
+    sources:
+      - path: Shared
+      - path: Mac
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.gleam.mac
+        PRODUCT_NAME: GleamMac
+        PRODUCT_MODULE_NAME: GleamMac
+        INFOPLIST_KEY_CFBundleDisplayName: 微光
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        GENERATE_INFOPLIST_FILE: YES
+        COMBINE_HIDPI_IMAGES: YES
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_ALLOWED: YES
+        CODE_SIGNING_REQUIRED: NO
+        ENABLE_HARDENED_RUNTIME: YES
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    preBuildScripts:
+      - name: Build Gleam engine
+        basedOnDependencyAnalysis: false
+        script: |
+          export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+          REPO_ROOT="$(cd "$SRCROOT/.." && pwd)"
+          mkdir -p "$REPO_ROOT/bin"
+          mkdir -p "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH"
+          cd "$REPO_ROOT"
+          go build -o "$REPO_ROOT/bin/gleam" ./cmd/gleam
+          cp "$REPO_ROOT/bin/gleam" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/gleam"
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleDisplayName: 微光
+        CFBundleName: 微光
+        LSMinimumSystemVersion: "26.0"
+        NSHighResolutionCapable: true
+        NSSupportsAutomaticTermination: false
+        NSSupportsSuddenTermination: false
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSMicrophoneUsageDescription: 听写需要使用麦克风。
+        NSSpeechRecognitionUsageDescription: 听写需要语音识别。
+  GleamIOS:
+    type: application
+    platform: iOS
+    sources:
+      - path: Shared
+      - path: iOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.gleam.ios
+        PRODUCT_NAME: GleamIOS
+        PRODUCT_MODULE_NAME: GleamIOS
+        TARGETED_DEVICE_FAMILY: "1,2"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: 微光
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UISupportedInterfaceOrientations: UIInterfaceOrientationPortrait
+        CODE_SIGN_IDENTITY: "-"
+        CODE_SIGNING_ALLOWED: YES
+        CODE_SIGNING_REQUIRED: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    info:
+      path: iOS/Info.plist
+      properties:
+        CFBundleDisplayName: 微光
+        CFBundleName: 微光
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        NSMicrophoneUsageDescription: 听写需要使用麦克风。
+        NSSpeechRecognitionUsageDescription: 听写需要语音识别。
+        NSPhotoLibraryUsageDescription: 附加照片时需要访问相册。
+schemes:
+  GleamMac:
+    build:
+      targets:
+        GleamMac: all
+    run:
+      config: Debug
+  GleamIOS:
+    build:
+      targets:
+        GleamIOS: all
+    run:
+      config: Debug
