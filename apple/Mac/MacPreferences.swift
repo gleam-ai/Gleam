@@ -1,14 +1,6 @@
 import Combine
 import SwiftUI
 
-enum GleamThemeMode: String, CaseIterable, Identifiable {
-    case system
-    case light
-    case dark
-
-    var id: String { rawValue }
-}
-
 @MainActor
 final class MacPreferences: ObservableObject {
     @Published var theme: GleamThemeMode {

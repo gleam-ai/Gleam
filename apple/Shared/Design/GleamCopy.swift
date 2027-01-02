@@ -7,6 +7,14 @@ enum GleamLanguage: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+enum GleamThemeMode: String, CaseIterable, Identifiable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+}
+
 enum GleamCopy {
     static let wordmark = "Gleam"
     static let wordmarkSub = "微光"

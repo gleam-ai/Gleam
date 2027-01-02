@@ -13,10 +13,10 @@ struct GleamComposer: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text(GleamCopy.composerHeading)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.headline)
                     .foregroundStyle(palette.foreground)
                 Text(GleamCopy.composerHint)
-                    .font(.system(size: 12))
+                    .font(.subheadline)
                     .foregroundStyle(palette.foregroundMuted)
             }
 
@@ -26,7 +26,7 @@ struct GleamComposer: View {
 
             TextField(GleamCopy.composerPlaceholder, text: $draft, axis: .vertical)
                 .textFieldStyle(.plain)
-                .font(.system(size: 14))
+                .font(.body)
                 .foregroundStyle(palette.foreground)
                 .lineLimit(3...6)
                 .focused($focused)
@@ -45,7 +45,6 @@ struct GleamComposer: View {
         }
         .padding(16)
         .gleamControlGlass(cornerRadius: 14)
-        .onAppear { focused = true }
     }
 
     private var canSend: Bool {
