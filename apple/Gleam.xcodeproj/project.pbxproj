@@ -1,0 +1,509 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		1664E62EBAC786479FC1F154 /* GleamCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4FF4C5C4E45B2BB9970A99E /* GleamCopy.swift */; };
+		183DC50274999C8DDF630688 /* MacRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0C17098529FA373FCAC6C78 /* MacRootView.swift */; };
+		223BDF105012ED9555A381CA /* GleamComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 373BEFCCC1065BB64B5AC6A8 /* GleamComposer.swift */; };
+		29008D0C8EAA0EBB425A9B2C /* GleamHomeHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC96FC314F6CAAF4144950B2 /* GleamHomeHero.swift */; };
+		31B44C7F49B9F34C39B1436D /* GleamComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 373BEFCCC1065BB64B5AC6A8 /* GleamComposer.swift */; };
+		3920235C292E9AB077B286E3 /* GleamPlaceholderPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6EFF97026AD3DFA154652D7 /* GleamPlaceholderPage.swift */; };
+		50F66E0D60C021F548AA7018 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EB16054A00963165D5A346D0 /* Assets.xcassets */; };
+		63BA8288AEC457A3FC2A96F6 /* GleamStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48EDDE747EE858AC39B55C83 /* GleamStatus.swift */; };
+		84F38F3748C5327A56521C7B /* GleamIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74981FCFBD12F81ADB677864 /* GleamIOSApp.swift */; };
+		88C261C2673D17D457324A49 /* GleamColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A26292171EBFCE39447DFC69 /* GleamColor.swift */; };
+		8CAF0620C6ABEF772D29855E /* GleamColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A26292171EBFCE39447DFC69 /* GleamColor.swift */; };
+		917D21999FEB6EB4DB400354 /* GleamWordmark.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD5DBE774D179CB5F43EAF0C /* GleamWordmark.swift */; };
+		A24807E881C59E1A101EB245 /* GleamGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 525B31E93C109DC897CE9B51 /* GleamGlass.swift */; };
+		A564F02CFAC6F5EC6EDDE7C5 /* GleamMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B6198A90C0809E8F7C3C48 /* GleamMacApp.swift */; };
+		B098ACF2E1AB2CD32B957DFC /* GleamWordmark.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD5DBE774D179CB5F43EAF0C /* GleamWordmark.swift */; };
+		CA2DECD8225C56EE052C1B18 /* GleamStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48EDDE747EE858AC39B55C83 /* GleamStatus.swift */; };
+		D421A97482D9AAB9FD9559DA /* GleamGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 525B31E93C109DC897CE9B51 /* GleamGlass.swift */; };
+		D8E97922479E8924BCBF48F6 /* GleamCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4FF4C5C4E45B2BB9970A99E /* GleamCopy.swift */; };
+		DADD55AEF21F2A424C119DA6 /* IOSRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EA6695C67A003E079E1E1C7 /* IOSRootView.swift */; };
+		E4E460911B5893C933292C76 /* GleamPlaceholderPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6EFF97026AD3DFA154652D7 /* GleamPlaceholderPage.swift */; };
+		FB744FDFA409703FB334BB1D /* GleamHomeHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC96FC314F6CAAF4144950B2 /* GleamHomeHero.swift */; };
+		FE8B3A37E38EC5A96C061152 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EB16054A00963165D5A346D0 /* Assets.xcassets */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		08B6198A90C0809E8F7C3C48 /* GleamMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamMacApp.swift; sourceTree = "<group>"; };
+		0DACF345A7D422B5C68CF17B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		1EA6695C67A003E079E1E1C7 /* IOSRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSRootView.swift; sourceTree = "<group>"; };
+		373BEFCCC1065BB64B5AC6A8 /* GleamComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamComposer.swift; sourceTree = "<group>"; };
+		48EDDE747EE858AC39B55C83 /* GleamStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamStatus.swift; sourceTree = "<group>"; };
+		525B31E93C109DC897CE9B51 /* GleamGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamGlass.swift; sourceTree = "<group>"; };
+		74981FCFBD12F81ADB677864 /* GleamIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamIOSApp.swift; sourceTree = "<group>"; };
+		A0C17098529FA373FCAC6C78 /* MacRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRootView.swift; sourceTree = "<group>"; };
+		A26292171EBFCE39447DFC69 /* GleamColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamColor.swift; sourceTree = "<group>"; };
+		B4FF4C5C4E45B2BB9970A99E /* GleamCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamCopy.swift; sourceTree = "<group>"; };
+		BC96FC314F6CAAF4144950B2 /* GleamHomeHero.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamHomeHero.swift; sourceTree = "<group>"; };
+		BD5DBE774D179CB5F43EAF0C /* GleamWordmark.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamWordmark.swift; sourceTree = "<group>"; };
+		C7F034E16F928A822007797B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		E6EFF97026AD3DFA154652D7 /* GleamPlaceholderPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamPlaceholderPage.swift; sourceTree = "<group>"; };
+		EB16054A00963165D5A346D0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F7D609EB22BA2A82210648E5 /* GleamMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GleamMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		FC71F1776A335B26D44D9B0B /* GleamIOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = GleamIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXGroup section */
+		0F244D9CBC057FF6228EAFEC /* Views */ = {
+			isa = PBXGroup;
+			children = (
+				373BEFCCC1065BB64B5AC6A8 /* GleamComposer.swift */,
+				BC96FC314F6CAAF4144950B2 /* GleamHomeHero.swift */,
+				E6EFF97026AD3DFA154652D7 /* GleamPlaceholderPage.swift */,
+				BD5DBE774D179CB5F43EAF0C /* GleamWordmark.swift */,
+			);
+			path = Views;
+			sourceTree = "<group>";
+		};
+		2545292FE6CFFD697C2AE44E = {
+			isa = PBXGroup;
+			children = (
+				5C9457A35849C96E0E3ACDFB /* iOS */,
+				4C54A61BE612A7B1733DB86F /* Mac */,
+				BDBE4E9D15BDD39011365B5C /* Shared */,
+				7360D9D9EEE74312690590EF /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		3F394DF95B9F088B95474994 /* Design */ = {
+			isa = PBXGroup;
+			children = (
+				A26292171EBFCE39447DFC69 /* GleamColor.swift */,
+				B4FF4C5C4E45B2BB9970A99E /* GleamCopy.swift */,
+				525B31E93C109DC897CE9B51 /* GleamGlass.swift */,
+				48EDDE747EE858AC39B55C83 /* GleamStatus.swift */,
+			);
+			path = Design;
+			sourceTree = "<group>";
+		};
+		4C54A61BE612A7B1733DB86F /* Mac */ = {
+			isa = PBXGroup;
+			children = (
+				08B6198A90C0809E8F7C3C48 /* GleamMacApp.swift */,
+				C7F034E16F928A822007797B /* Info.plist */,
+				A0C17098529FA373FCAC6C78 /* MacRootView.swift */,
+			);
+			path = Mac;
+			sourceTree = "<group>";
+		};
+		5C9457A35849C96E0E3ACDFB /* iOS */ = {
+			isa = PBXGroup;
+			children = (
+				74981FCFBD12F81ADB677864 /* GleamIOSApp.swift */,
+				0DACF345A7D422B5C68CF17B /* Info.plist */,
+				1EA6695C67A003E079E1E1C7 /* IOSRootView.swift */,
+			);
+			path = iOS;
+			sourceTree = "<group>";
+		};
+		7360D9D9EEE74312690590EF /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				FC71F1776A335B26D44D9B0B /* GleamIOS.app */,
+				F7D609EB22BA2A82210648E5 /* GleamMac.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		BDBE4E9D15BDD39011365B5C /* Shared */ = {
+			isa = PBXGroup;
+			children = (
+				EB16054A00963165D5A346D0 /* Assets.xcassets */,
+				3F394DF95B9F088B95474994 /* Design */,
+				0F244D9CBC057FF6228EAFEC /* Views */,
+			);
+			path = Shared;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		76A40332C871D7140966A0C0 /* GleamMac */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 254541BEF1442E2249098F6D /* Build configuration list for PBXNativeTarget "GleamMac" */;
+			buildPhases = (
+				DA6D987F7D227A9CE0F1D6D0 /* Sources */,
+				60D2E0AEDFC21F81B98DE686 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GleamMac;
+			packageProductDependencies = (
+			);
+			productName = GleamMac;
+			productReference = F7D609EB22BA2A82210648E5 /* GleamMac.app */;
+			productType = "com.apple.product-type.application";
+		};
+		878F9EED4191CAF3760BC2BC /* GleamIOS */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 3AACE5D9E2CC23925BBD77CA /* Build configuration list for PBXNativeTarget "GleamIOS" */;
+			buildPhases = (
+				596FCBD53FC7AC8839CF9F3C /* Sources */,
+				DB564767332A13EF3A9EAD25 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = GleamIOS;
+			packageProductDependencies = (
+			);
+			productName = GleamIOS;
+			productReference = FC71F1776A335B26D44D9B0B /* GleamIOS.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		653B2613AE8FEE2198FFB8A9 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 2720;
+				TargetAttributes = {
+				};
+			};
+			buildConfigurationList = 262334594A836C8F06A634ED /* Build configuration list for PBXProject "Gleam" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 2545292FE6CFFD697C2AE44E;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 7360D9D9EEE74312690590EF /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				76A40332C871D7140966A0C0 /* GleamMac */,
+				878F9EED4191CAF3760BC2BC /* GleamIOS */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		60D2E0AEDFC21F81B98DE686 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				50F66E0D60C021F548AA7018 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DB564767332A13EF3A9EAD25 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				FE8B3A37E38EC5A96C061152 /* Assets.xcassets in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		596FCBD53FC7AC8839CF9F3C /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8CAF0620C6ABEF772D29855E /* GleamColor.swift in Sources */,
+				223BDF105012ED9555A381CA /* GleamComposer.swift in Sources */,
+				D8E97922479E8924BCBF48F6 /* GleamCopy.swift in Sources */,
+				A24807E881C59E1A101EB245 /* GleamGlass.swift in Sources */,
+				29008D0C8EAA0EBB425A9B2C /* GleamHomeHero.swift in Sources */,
+				84F38F3748C5327A56521C7B /* GleamIOSApp.swift in Sources */,
+				E4E460911B5893C933292C76 /* GleamPlaceholderPage.swift in Sources */,
+				CA2DECD8225C56EE052C1B18 /* GleamStatus.swift in Sources */,
+				B098ACF2E1AB2CD32B957DFC /* GleamWordmark.swift in Sources */,
+				DADD55AEF21F2A424C119DA6 /* IOSRootView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DA6D987F7D227A9CE0F1D6D0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				88C261C2673D17D457324A49 /* GleamColor.swift in Sources */,
+				31B44C7F49B9F34C39B1436D /* GleamComposer.swift in Sources */,
+				1664E62EBAC786479FC1F154 /* GleamCopy.swift in Sources */,
+				D421A97482D9AAB9FD9559DA /* GleamGlass.swift in Sources */,
+				FB744FDFA409703FB334BB1D /* GleamHomeHero.swift in Sources */,
+				A564F02CFAC6F5EC6EDDE7C5 /* GleamMacApp.swift in Sources */,
+				3920235C292E9AB077B286E3 /* GleamPlaceholderPage.swift in Sources */,
+				63BA8288AEC457A3FC2A96F6 /* GleamStatus.swift in Sources */,
+				917D21999FEB6EB4DB400354 /* GleamWordmark.swift in Sources */,
+				183DC50274999C8DDF630688 /* MacRootView.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		199072BF7F8B502D93D5AED9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Release;
+		};
+		90FCCE841ADC444300A22795 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Mac/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "微光";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.gleam.mac;
+				PRODUCT_MODULE_NAME = GleamMac;
+				PRODUCT_NAME = GleamMac;
+				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		9E567611A751D6A284A8B2BA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				MACOSX_DEPLOYMENT_TARGET = 26.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		D109A883DBE3926D32CC89DD /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "-";
+				COMBINE_HIDPI_IMAGES = YES;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Mac/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "微光";
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.productivity";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.gleam.mac;
+				PRODUCT_MODULE_NAME = GleamMac;
+				PRODUCT_NAME = GleamMac;
+				SDKROOT = macosx;
+			};
+			name = Release;
+		};
+		DF8D0877A8C9C327FB5F810A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = iOS/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "微光";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.gleam.ios;
+				PRODUCT_MODULE_NAME = GleamIOS;
+				PRODUCT_NAME = GleamIOS;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		F7768028C8E45EE5EB0716AA /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGNING_ALLOWED = YES;
+				CODE_SIGNING_REQUIRED = NO;
+				CODE_SIGN_IDENTITY = "-";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = iOS/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "微光";
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = ai.gleam.ios;
+				PRODUCT_MODULE_NAME = GleamIOS;
+				PRODUCT_NAME = GleamIOS;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		254541BEF1442E2249098F6D /* Build configuration list for PBXNativeTarget "GleamMac" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				90FCCE841ADC444300A22795 /* Debug */,
+				D109A883DBE3926D32CC89DD /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		262334594A836C8F06A634ED /* Build configuration list for PBXProject "Gleam" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9E567611A751D6A284A8B2BA /* Debug */,
+				199072BF7F8B502D93D5AED9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		3AACE5D9E2CC23925BBD77CA /* Build configuration list for PBXNativeTarget "GleamIOS" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F7768028C8E45EE5EB0716AA /* Debug */,
+				DF8D0877A8C9C327FB5F810A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 653B2613AE8FEE2198FFB8A9 /* Project object */;
+}
