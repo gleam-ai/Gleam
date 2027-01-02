@@ -1,5 +1,12 @@
 import Foundation
 
+enum GleamLanguage: String, CaseIterable, Identifiable {
+    case zh
+    case en
+
+    var id: String { rawValue }
+}
+
 enum GleamCopy {
     static let wordmark = "Gleam"
     static let wordmarkSub = "微光"
@@ -28,13 +35,23 @@ enum GleamPrimaryDestination: String, CaseIterable, Identifiable, Hashable {
     var id: String { rawValue }
 
     var title: String {
-        switch self {
-        case .workbench: "工作台"
-        case .finance: "财务"
-        case .library: "资料与能力"
-        case .automation: "自动化"
-        case .safety: "安全"
-        case .settings: "设置"
+        title(language: .zh)
+    }
+
+    func title(language: GleamLanguage) -> String {
+        switch (self, language) {
+        case (.workbench, .zh): "工作台"
+        case (.finance, .zh): "财务"
+        case (.library, .zh): "资料与能力"
+        case (.automation, .zh): "自动化"
+        case (.safety, .zh): "安全"
+        case (.settings, .zh): "设置"
+        case (.workbench, .en): "Workbench"
+        case (.finance, .en): "Finance"
+        case (.library, .en): "Library"
+        case (.automation, .en): "Automation"
+        case (.safety, .en): "Safety"
+        case (.settings, .en): "Settings"
         }
     }
 

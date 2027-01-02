@@ -15,6 +15,9 @@ struct MacRootView: View {
     @State private var mode: GleamTaskMode = .work
     @State private var permission: GleamPermission = .ask
     @State private var sending = false
+    @State private var settingsTab: MacSettingsTab = .appearance
+    @State private var showOnboarding = false
+    @EnvironmentObject private var prefs: MacPreferences
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
@@ -65,10 +68,14 @@ struct MacRootView: View {
                     onSelectConversation: { selectedConversationID = $0 }
                 )
             }
+            if showOnboarding {
+                MacOnboardingOverlay(isPresented: $showOnboarding)
+            }
         }
         .background(palette.background)
         .task {
             await engine.start()
+            await checkOnboarding()
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             engine.shutdown()
@@ -88,8 +95,16 @@ struct MacRootView: View {
                 sending: sending,
                 onSend: sendGoal
             )
-        case .finance, .library, .automation, .safety, .settings:
-            GleamPlaceholderPage(destination: destination)
+        case .finance:
+            MacFinanceView()
+        case .library:
+            MacLibraryView()
+        case .automation:
+            MacAutomationView()
+        case .safety:
+            MacSafetyView(destination: $destination, settingsTab: $settingsTab)
+        case .settings:
+            MacSettingsView(tab: $settingsTab)
         }
     }
 
@@ -121,16 +136,27 @@ struct MacRootView: View {
             sending = false
         }
     }
+
+    private func checkOnboarding() async {
+        guard engine.isReady else { return }
+        do {
+            let json = try await engine.apiGET("/api/onboarding")
+            showOnboarding = json["needs_onboarding"] as? Bool ?? false
+        } catch {
+            showOnboarding = false
+        }
+    }
 }
 
 private struct MacPrimaryNav: View {
     @Environment(\.gleamPalette) private var palette
+    @EnvironmentObject private var prefs: MacPreferences
     @Binding var destination: GleamPrimaryDestination
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(GleamPrimaryDestination.allCases) { item in
-                Button(item.title) {
+                Button(item.title(language: prefs.language)) {
                     destination = item
                 }
                 .buttonStyle(.plain)
@@ -142,6 +168,7 @@ private struct MacPrimaryNav: View {
                     destination == item ? palette.navSelection : Color.clear,
                     in: RoundedRectangle(cornerRadius: 6, style: .continuous)
                 )
+                .accessibilityLabel(item.title(language: prefs.language))
             }
         }
         .accessibilityElement(children: .contain)

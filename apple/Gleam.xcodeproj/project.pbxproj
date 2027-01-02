@@ -24,12 +24,16 @@
 		A24807E881C59E1A101EB245 /* GleamGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 525B31E93C109DC897CE9B51 /* GleamGlass.swift */; };
 		A564F02CFAC6F5EC6EDDE7C5 /* GleamMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B6198A90C0809E8F7C3C48 /* GleamMacApp.swift */; };
 		B098ACF2E1AB2CD32B957DFC /* GleamWordmark.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD5DBE774D179CB5F43EAF0C /* GleamWordmark.swift */; };
+		B7CF166F99545EA2831969EF /* MacFinanceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36500FF3F7A9D98EF2F438C1 /* MacFinanceView.swift */; };
 		C8BB965C50BA04CC7E6A93CC /* MacCommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E70078B8E95C5E07EC9032C /* MacCommandPalette.swift */; };
 		CA2DECD8225C56EE052C1B18 /* GleamStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48EDDE747EE858AC39B55C83 /* GleamStatus.swift */; };
+		D1CF43BF0C1E08F74FA087AD /* MacLibraryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F72261D0E6BAEF1512F95DC9 /* MacLibraryView.swift */; };
 		D421A97482D9AAB9FD9559DA /* GleamGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 525B31E93C109DC897CE9B51 /* GleamGlass.swift */; };
 		D8E97922479E8924BCBF48F6 /* GleamCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4FF4C5C4E45B2BB9970A99E /* GleamCopy.swift */; };
 		DADD55AEF21F2A424C119DA6 /* IOSRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1EA6695C67A003E079E1E1C7 /* IOSRootView.swift */; };
 		E4E460911B5893C933292C76 /* GleamPlaceholderPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6EFF97026AD3DFA154652D7 /* GleamPlaceholderPage.swift */; };
+		F64C76D3ABBE8E7A65E4A3E7 /* MacSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1592176019F58D5872ED1C80 /* MacSettingsView.swift */; };
+		F96125DB2A487B9C33F6A52C /* MacPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C412CE4DC5494BA5D641073 /* MacPreferences.swift */; };
 		FB744FDFA409703FB334BB1D /* GleamHomeHero.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC96FC314F6CAAF4144950B2 /* GleamHomeHero.swift */; };
 		FE8B3A37E38EC5A96C061152 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EB16054A00963165D5A346D0 /* Assets.xcassets */; };
 /* End PBXBuildFile section */
@@ -37,14 +41,17 @@
 /* Begin PBXFileReference section */
 		08B6198A90C0809E8F7C3C48 /* GleamMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamMacApp.swift; sourceTree = "<group>"; };
 		0DACF345A7D422B5C68CF17B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		1592176019F58D5872ED1C80 /* MacSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacSettingsView.swift; sourceTree = "<group>"; };
 		1E70078B8E95C5E07EC9032C /* MacCommandPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCommandPalette.swift; sourceTree = "<group>"; };
 		1EA6695C67A003E079E1E1C7 /* IOSRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSRootView.swift; sourceTree = "<group>"; };
 		23CAFEF2871E7D6B86A02526 /* MacWorkbench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacWorkbench.swift; sourceTree = "<group>"; };
+		36500FF3F7A9D98EF2F438C1 /* MacFinanceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacFinanceView.swift; sourceTree = "<group>"; };
 		373BEFCCC1065BB64B5AC6A8 /* GleamComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamComposer.swift; sourceTree = "<group>"; };
 		3D581E22A536BEA22C08F46B /* GleamEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamEngine.swift; sourceTree = "<group>"; };
 		48EDDE747EE858AC39B55C83 /* GleamStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamStatus.swift; sourceTree = "<group>"; };
 		525B31E93C109DC897CE9B51 /* GleamGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamGlass.swift; sourceTree = "<group>"; };
 		74981FCFBD12F81ADB677864 /* GleamIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamIOSApp.swift; sourceTree = "<group>"; };
+		9C412CE4DC5494BA5D641073 /* MacPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacPreferences.swift; sourceTree = "<group>"; };
 		A0C17098529FA373FCAC6C78 /* MacRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRootView.swift; sourceTree = "<group>"; };
 		A26292171EBFCE39447DFC69 /* GleamColor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamColor.swift; sourceTree = "<group>"; };
 		B4FF4C5C4E45B2BB9970A99E /* GleamCopy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamCopy.swift; sourceTree = "<group>"; };
@@ -53,6 +60,7 @@
 		C7F034E16F928A822007797B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		E6EFF97026AD3DFA154652D7 /* GleamPlaceholderPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamPlaceholderPage.swift; sourceTree = "<group>"; };
 		EB16054A00963165D5A346D0 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		F72261D0E6BAEF1512F95DC9 /* MacLibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacLibraryView.swift; sourceTree = "<group>"; };
 		F7D609EB22BA2A82210648E5 /* GleamMac.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = GleamMac.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		FC71F1776A335B26D44D9B0B /* GleamIOS.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = GleamIOS.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
@@ -104,7 +112,11 @@
 				08B6198A90C0809E8F7C3C48 /* GleamMacApp.swift */,
 				C7F034E16F928A822007797B /* Info.plist */,
 				1E70078B8E95C5E07EC9032C /* MacCommandPalette.swift */,
+				36500FF3F7A9D98EF2F438C1 /* MacFinanceView.swift */,
+				F72261D0E6BAEF1512F95DC9 /* MacLibraryView.swift */,
+				9C412CE4DC5494BA5D641073 /* MacPreferences.swift */,
 				A0C17098529FA373FCAC6C78 /* MacRootView.swift */,
+				1592176019F58D5872ED1C80 /* MacSettingsView.swift */,
 				23CAFEF2871E7D6B86A02526 /* MacWorkbench.swift */,
 				150DBBDBA97275F3535DD5F2 /* Engine */,
 			);
@@ -285,7 +297,11 @@
 				63BA8288AEC457A3FC2A96F6 /* GleamStatus.swift in Sources */,
 				917D21999FEB6EB4DB400354 /* GleamWordmark.swift in Sources */,
 				C8BB965C50BA04CC7E6A93CC /* MacCommandPalette.swift in Sources */,
+				B7CF166F99545EA2831969EF /* MacFinanceView.swift in Sources */,
+				D1CF43BF0C1E08F74FA087AD /* MacLibraryView.swift in Sources */,
+				F96125DB2A487B9C33F6A52C /* MacPreferences.swift in Sources */,
 				183DC50274999C8DDF630688 /* MacRootView.swift in Sources */,
+				F64C76D3ABBE8E7A65E4A3E7 /* MacSettingsView.swift in Sources */,
 				555D61EDABC1F5D7310C7CAB /* MacWorkbench.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;

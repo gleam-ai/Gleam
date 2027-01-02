@@ -10,6 +10,7 @@ struct MacCommandPalette: View {
     var onNewTask: () -> Void
     var onSelectConversation: (String) -> Void
     @State private var query = ""
+    @State private var searchHits: [GleamConversation] = []
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -56,6 +57,9 @@ struct MacCommandPalette: View {
         }
         .onAppear { focused = true }
         .onExitCommand { isPresented = false }
+        .onChange(of: query) { _, newValue in
+            Task { await searchConversations(newValue) }
+        }
     }
 
     private var filtered: [PaletteItem] {
@@ -83,7 +87,8 @@ struct MacCommandPalette: View {
                 }
             )
         }
-        for convo in engine.conversations {
+        let convos = searchHits.isEmpty ? engine.conversations : searchHits
+        for convo in convos {
             list.append(
                 .init(id: convo.id, title: convo.title, subtitle: convo.preview.isEmpty ? "会话" : convo.preview, haystack: "\(convo.title) \(convo.preview)".lowercased()) {
                     destination = .workbench
@@ -92,6 +97,30 @@ struct MacCommandPalette: View {
             )
         }
         return list
+    }
+
+    private func searchConversations(_ raw: String) async {
+        let q = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard q.count >= 1, engine.isReady else {
+            searchHits = []
+            return
+        }
+        let encoded = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
+        do {
+            let json = try await engine.apiGET("/api/conversations/search?q=\(encoded)&limit=20")
+            let hits = json["hits"] as? [[String: Any]] ?? []
+            searchHits = hits.compactMap { item in
+                guard let id = item["id"] as? String ?? item["conversation_id"] as? String else { return nil }
+                return GleamConversation(
+                    id: id,
+                    title: (item["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "未命名对话",
+                    preview: item["preview"] as? String ?? item["snippet"] as? String ?? "",
+                    updatedAt: item["updated_at"] as? String ?? ""
+                )
+            }
+        } catch {
+            searchHits = []
+        }
     }
 }
 

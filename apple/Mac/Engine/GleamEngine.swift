@@ -412,21 +412,41 @@ final class GleamEngine: ObservableObject {
         return "引擎 \(version) · 模型 \(model.isEmpty ? "未配置" : model)"
     }
 
+    func apiGET(_ path: String) async throws -> [String: Any] {
+        try await send(path: path, method: "GET", body: nil, timeout: 60)
+    }
+
+    func apiPOST(_ path: String, body: [String: Any], timeout: TimeInterval = 60) async throws -> [String: Any] {
+        try await send(path: path, method: "POST", body: body, timeout: timeout)
+    }
+
+    func apiDELETE(_ path: String) async throws -> [String: Any] {
+        try await send(path: path, method: "DELETE", body: nil, timeout: 60)
+    }
+
+    func apiErrorText(_ error: Error) -> String {
+        (error as? EngineError)?.text ?? error.localizedDescription
+    }
+
     private func getJSON(path: String) async throws -> [String: Any] {
-        try await send(path: path, method: "GET", body: nil)
+        try await send(path: path, method: "GET", body: nil, timeout: 60)
     }
 
     private func postJSON(path: String, body: [String: Any]) async throws -> [String: Any] {
-        try await send(path: path, method: "POST", body: body)
+        try await send(path: path, method: "POST", body: body, timeout: 60)
     }
 
-    private func send(path: String, method: String, body: [String: Any]?) async throws -> [String: Any] {
+    private func send(path: String, method: String, body: [String: Any]?, timeout: TimeInterval) async throws -> [String: Any] {
+        guard isReady || state == .starting else {
+            throw EngineError.message(failureReason ?? "引擎尚未就绪")
+        }
         guard let baseURL else { throw EngineError.message("引擎地址还没有就绪") }
         guard let url = URL(string: path, relativeTo: baseURL) else {
             throw EngineError.message("无效路径 \(path)")
         }
         var request = URLRequest(url: url)
         request.httpMethod = method
+        request.timeoutInterval = timeout
         request.setValue(token, forHTTPHeaderField: "X-Gleam-Token")
         if let body {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -434,10 +454,14 @@ final class GleamEngine: ObservableObject {
         }
         let (data, response) = try await session.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        let parsed = try? JSONSerialization.jsonObject(with: data)
+        let json = parsed as? [String: Any] ?? [:]
         if status >= 400 {
             let message = json["error"] as? String ?? String(data: data, encoding: .utf8) ?? "HTTP \(status)"
             throw EngineError.message(message)
+        }
+        if json.isEmpty, let array = parsed as? [Any] {
+            return ["items": array]
         }
         return json
     }
@@ -475,7 +499,7 @@ final class GleamEngine: ObservableObject {
     }
 }
 
-private enum EngineError: Error {
+enum EngineError: Error {
     case message(String)
 
     var text: String {
