@@ -2,6 +2,7 @@ import SwiftUI
 
 struct GleamHomeHero: View {
     @Environment(\.gleamPalette) private var palette
+    var onPick: (GleamStarter) -> Void = { _ in }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -29,7 +30,12 @@ struct GleamHomeHero: View {
 
             VStack(spacing: 0) {
                 ForEach(GleamHome.starters) { starter in
-                    GleamStarterRow(starter: starter)
+                    Button {
+                        onPick(starter)
+                    } label: {
+                        GleamStarterRow(starter: starter)
+                    }
+                    .buttonStyle(.plain)
                 }
             }
             .padding(.top, 32)

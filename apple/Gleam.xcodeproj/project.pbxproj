@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0FC8F90984DCB40697C25B99 /* GleamEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D581E22A536BEA22C08F46B /* GleamEngine.swift */; };
 		1664E62EBAC786479FC1F154 /* GleamCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4FF4C5C4E45B2BB9970A99E /* GleamCopy.swift */; };
 		183DC50274999C8DDF630688 /* MacRootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A0C17098529FA373FCAC6C78 /* MacRootView.swift */; };
 		223BDF105012ED9555A381CA /* GleamComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 373BEFCCC1065BB64B5AC6A8 /* GleamComposer.swift */; };
@@ -14,6 +15,7 @@
 		31B44C7F49B9F34C39B1436D /* GleamComposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 373BEFCCC1065BB64B5AC6A8 /* GleamComposer.swift */; };
 		3920235C292E9AB077B286E3 /* GleamPlaceholderPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = E6EFF97026AD3DFA154652D7 /* GleamPlaceholderPage.swift */; };
 		50F66E0D60C021F548AA7018 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = EB16054A00963165D5A346D0 /* Assets.xcassets */; };
+		555D61EDABC1F5D7310C7CAB /* MacWorkbench.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23CAFEF2871E7D6B86A02526 /* MacWorkbench.swift */; };
 		63BA8288AEC457A3FC2A96F6 /* GleamStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48EDDE747EE858AC39B55C83 /* GleamStatus.swift */; };
 		84F38F3748C5327A56521C7B /* GleamIOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74981FCFBD12F81ADB677864 /* GleamIOSApp.swift */; };
 		88C261C2673D17D457324A49 /* GleamColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A26292171EBFCE39447DFC69 /* GleamColor.swift */; };
@@ -22,6 +24,7 @@
 		A24807E881C59E1A101EB245 /* GleamGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 525B31E93C109DC897CE9B51 /* GleamGlass.swift */; };
 		A564F02CFAC6F5EC6EDDE7C5 /* GleamMacApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08B6198A90C0809E8F7C3C48 /* GleamMacApp.swift */; };
 		B098ACF2E1AB2CD32B957DFC /* GleamWordmark.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD5DBE774D179CB5F43EAF0C /* GleamWordmark.swift */; };
+		C8BB965C50BA04CC7E6A93CC /* MacCommandPalette.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E70078B8E95C5E07EC9032C /* MacCommandPalette.swift */; };
 		CA2DECD8225C56EE052C1B18 /* GleamStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48EDDE747EE858AC39B55C83 /* GleamStatus.swift */; };
 		D421A97482D9AAB9FD9559DA /* GleamGlass.swift in Sources */ = {isa = PBXBuildFile; fileRef = 525B31E93C109DC897CE9B51 /* GleamGlass.swift */; };
 		D8E97922479E8924BCBF48F6 /* GleamCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4FF4C5C4E45B2BB9970A99E /* GleamCopy.swift */; };
@@ -34,8 +37,11 @@
 /* Begin PBXFileReference section */
 		08B6198A90C0809E8F7C3C48 /* GleamMacApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamMacApp.swift; sourceTree = "<group>"; };
 		0DACF345A7D422B5C68CF17B /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		1E70078B8E95C5E07EC9032C /* MacCommandPalette.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacCommandPalette.swift; sourceTree = "<group>"; };
 		1EA6695C67A003E079E1E1C7 /* IOSRootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IOSRootView.swift; sourceTree = "<group>"; };
+		23CAFEF2871E7D6B86A02526 /* MacWorkbench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacWorkbench.swift; sourceTree = "<group>"; };
 		373BEFCCC1065BB64B5AC6A8 /* GleamComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamComposer.swift; sourceTree = "<group>"; };
+		3D581E22A536BEA22C08F46B /* GleamEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamEngine.swift; sourceTree = "<group>"; };
 		48EDDE747EE858AC39B55C83 /* GleamStatus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamStatus.swift; sourceTree = "<group>"; };
 		525B31E93C109DC897CE9B51 /* GleamGlass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamGlass.swift; sourceTree = "<group>"; };
 		74981FCFBD12F81ADB677864 /* GleamIOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GleamIOSApp.swift; sourceTree = "<group>"; };
@@ -61,6 +67,14 @@
 				BD5DBE774D179CB5F43EAF0C /* GleamWordmark.swift */,
 			);
 			path = Views;
+			sourceTree = "<group>";
+		};
+		150DBBDBA97275F3535DD5F2 /* Engine */ = {
+			isa = PBXGroup;
+			children = (
+				3D581E22A536BEA22C08F46B /* GleamEngine.swift */,
+			);
+			path = Engine;
 			sourceTree = "<group>";
 		};
 		2545292FE6CFFD697C2AE44E = {
@@ -89,7 +103,10 @@
 			children = (
 				08B6198A90C0809E8F7C3C48 /* GleamMacApp.swift */,
 				C7F034E16F928A822007797B /* Info.plist */,
+				1E70078B8E95C5E07EC9032C /* MacCommandPalette.swift */,
 				A0C17098529FA373FCAC6C78 /* MacRootView.swift */,
+				23CAFEF2871E7D6B86A02526 /* MacWorkbench.swift */,
+				150DBBDBA97275F3535DD5F2 /* Engine */,
 			);
 			path = Mac;
 			sourceTree = "<group>";
@@ -130,6 +147,7 @@
 			isa = PBXNativeTarget;
 			buildConfigurationList = 254541BEF1442E2249098F6D /* Build configuration list for PBXNativeTarget "GleamMac" */;
 			buildPhases = (
+				63EEA6CFCA01593B63FB7473 /* Build Gleam engine */,
 				DA6D987F7D227A9CE0F1D6D0 /* Sources */,
 				60D2E0AEDFC21F81B98DE686 /* Resources */,
 			);
@@ -212,6 +230,28 @@
 		};
 /* End PBXResourcesBuildPhase section */
 
+/* Begin PBXShellScriptBuildPhase section */
+		63EEA6CFCA01593B63FB7473 /* Build Gleam engine */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Gleam engine";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "export PATH=\"/opt/homebrew/bin:/usr/local/bin:$PATH\"\nREPO_ROOT=\"$(cd \"$SRCROOT/..\" && pwd)\"\nmkdir -p \"$REPO_ROOT/bin\"\nmkdir -p \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH\"\ncd \"$REPO_ROOT\"\ngo build -o \"$REPO_ROOT/bin/gleam\" ./cmd/gleam\ncp \"$REPO_ROOT/bin/gleam\" \"$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/gleam\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
 /* Begin PBXSourcesBuildPhase section */
 		596FCBD53FC7AC8839CF9F3C /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
@@ -237,13 +277,16 @@
 				88C261C2673D17D457324A49 /* GleamColor.swift in Sources */,
 				31B44C7F49B9F34C39B1436D /* GleamComposer.swift in Sources */,
 				1664E62EBAC786479FC1F154 /* GleamCopy.swift in Sources */,
+				0FC8F90984DCB40697C25B99 /* GleamEngine.swift in Sources */,
 				D421A97482D9AAB9FD9559DA /* GleamGlass.swift in Sources */,
 				FB744FDFA409703FB334BB1D /* GleamHomeHero.swift in Sources */,
 				A564F02CFAC6F5EC6EDDE7C5 /* GleamMacApp.swift in Sources */,
 				3920235C292E9AB077B286E3 /* GleamPlaceholderPage.swift in Sources */,
 				63BA8288AEC457A3FC2A96F6 /* GleamStatus.swift in Sources */,
 				917D21999FEB6EB4DB400354 /* GleamWordmark.swift in Sources */,
+				C8BB965C50BA04CC7E6A93CC /* MacCommandPalette.swift in Sources */,
 				183DC50274999C8DDF630688 /* MacRootView.swift in Sources */,
+				555D61EDABC1F5D7310C7CAB /* MacWorkbench.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

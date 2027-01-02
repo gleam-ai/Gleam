@@ -1,18 +1,37 @@
+import AppKit
 import SwiftUI
 
 struct MacRootView: View {
     @Environment(\.gleamPalette) private var palette
+    @EnvironmentObject private var engine: GleamEngine
     @State private var destination: GleamPrimaryDestination = .workbench
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
     @State private var sidebarWidth: CGFloat = 248
+    @State private var railOpen = false
+    @State private var terminalOpen = false
+    @State private var paletteOpen = false
+    @State private var selectedConversationID: String?
+    @State private var draft = ""
+    @State private var mode: GleamTaskMode = .work
+    @State private var permission: GleamPermission = .ask
+    @State private var sending = false
 
     var body: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
-            MacTaskSidebar()
-                .navigationSplitViewColumnWidth(min: 200, ideal: sidebarWidth, max: 360)
+            MacTaskSidebar(
+                selectedConversationID: $selectedConversationID,
+                onNewTask: startNewTask,
+                onOpenPalette: { paletteOpen = true }
+            )
+            .navigationSplitViewColumnWidth(min: 200, ideal: sidebarWidth, max: 360)
         } detail: {
-            detail
-                .background(palette.background)
+            VStack(spacing: 0) {
+                detail
+                if terminalOpen {
+                    MacTerminalRow()
+                }
+            }
+            .background(palette.background)
         }
         .navigationSplitViewStyle(.balanced)
         .toolbar {
@@ -23,27 +42,83 @@ struct MacRootView: View {
                 MacPrimaryNav(destination: $destination)
             }
             ToolbarItemGroup(placement: .primaryAction) {
-                Button("搜索", systemImage: "magnifyingglass") {}
+                Button("搜索", systemImage: "magnifyingglass") { paletteOpen = true }
                     .help("搜索任务与功能")
+                    .keyboardShortcut("k", modifiers: .command)
                 Button("设置", systemImage: "slider.horizontal.3") {
                     destination = .settings
                 }
-                Button("现场", systemImage: "waveform.path.ecg") {}
+                Button("现场", systemImage: "waveform.path.ecg") { railOpen.toggle() }
                     .help("展开现场栏")
-                Button("终端", systemImage: "rectangle.split.1x2") {}
+                Button("终端", systemImage: "rectangle.split.1x2") { terminalOpen.toggle() }
                     .help("打开终端面板")
             }
         }
+        .overlay {
+            if paletteOpen {
+                MacCommandPalette(
+                    isPresented: $paletteOpen,
+                    destination: $destination,
+                    railOpen: $railOpen,
+                    terminalOpen: $terminalOpen,
+                    onNewTask: startNewTask,
+                    onSelectConversation: { selectedConversationID = $0 }
+                )
+            }
+        }
         .background(palette.background)
+        .task {
+            await engine.start()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            engine.shutdown()
+        }
     }
 
     @ViewBuilder
     private var detail: some View {
         switch destination {
         case .workbench:
-            MacWorkbenchHome()
+            MacWorkbenchHome(
+                railOpen: $railOpen,
+                selectedConversationID: $selectedConversationID,
+                draft: $draft,
+                mode: $mode,
+                permission: $permission,
+                sending: sending,
+                onSend: sendGoal
+            )
         case .finance, .library, .automation, .safety, .settings:
             GleamPlaceholderPage(destination: destination)
+        }
+    }
+
+    private func startNewTask() {
+        selectedConversationID = nil
+        draft = ""
+        destination = .workbench
+        Task {
+            if engine.isReady {
+                selectedConversationID = try? await engine.createConversation()
+            }
+        }
+    }
+
+    private func sendGoal() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count >= 2, !sending else { return }
+        sending = true
+        Task {
+            var convo = selectedConversationID
+            if convo == nil, engine.isReady {
+                convo = try? await engine.createConversation()
+                selectedConversationID = convo
+            }
+            await engine.submit(goal: text, taskMode: mode, permission: permission, conversationID: convo)
+            if engine.lastSubmitMessage.hasPrefix("任务已提交") {
+                draft = ""
+            }
+            sending = false
         }
     }
 }
@@ -71,102 +146,5 @@ private struct MacPrimaryNav: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("主导航")
-    }
-}
-
-private struct MacTaskSidebar: View {
-    @Environment(\.gleamPalette) private var palette
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(GleamCopy.taskRecords)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(palette.foreground)
-                .padding(.horizontal, 14)
-                .padding(.top, 12)
-                .padding(.bottom, 10)
-
-            VStack(spacing: 6) {
-                Button {} label: {
-                    Label(GleamCopy.newTask, systemImage: "plus.circle")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .buttonStyle(.glassProminent)
-
-                Button {} label: {
-                    HStack {
-                        Label(GleamCopy.searchCommands, systemImage: "magnifyingglass")
-                        Spacer()
-                        Text("⌘K")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(palette.foregroundFaint)
-                    }
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(palette.foregroundMuted)
-                .padding(.horizontal, 10)
-                .frame(minHeight: 38)
-            }
-            .padding(.horizontal, 10)
-
-            Text(GleamCopy.workspace)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(palette.foregroundMuted)
-                .padding(.horizontal, 16)
-                .padding(.top, 18)
-                .padding(.bottom, 8)
-
-            ScrollView {
-                GleamQuietStatusSamples()
-                    .padding(.horizontal, 10)
-            }
-
-            Spacer()
-
-            VStack(alignment: .leading, spacing: 4) {
-                sidebarFoot("个人资料", symbol: "person.crop.circle")
-                sidebarFoot("帮助", symbol: "questionmark.circle")
-                sidebarFoot("设置", symbol: "gearshape")
-            }
-            .padding(12)
-        }
-    }
-
-    private func sidebarFoot(_ title: String, symbol: String) -> some View {
-        Label(title, systemImage: symbol)
-            .font(.system(size: 13))
-            .foregroundStyle(palette.foregroundMuted)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 8)
-            .frame(minHeight: 32)
-    }
-}
-
-private struct MacWorkbenchHome: View {
-    @Environment(\.gleamPalette) private var palette
-
-    var body: some View {
-        GeometryReader { proxy in
-            let wide = proxy.size.width >= 860
-            Group {
-                if wide {
-                    HStack(alignment: .center, spacing: 56) {
-                        GleamHomeHero()
-                            .frame(maxWidth: 420, alignment: .leading)
-                        GleamComposer()
-                            .frame(maxWidth: 520)
-                    }
-                    .padding(.horizontal, 48)
-                } else {
-                    VStack(alignment: .leading, spacing: 28) {
-                        GleamHomeHero()
-                        GleamComposer()
-                    }
-                    .padding(28)
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .background(palette.background)
     }
 }

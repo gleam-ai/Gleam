@@ -38,7 +38,7 @@ private struct IOSWorkbenchHome: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 28) {
                 GleamHomeHero()
-                GleamComposer()
+                GleamComposerStandalone()
             }
             .padding(.horizontal, 20)
             .padding(.top, 12)
